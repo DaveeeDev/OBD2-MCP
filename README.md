@@ -1,0 +1,62 @@
+# OBD2-MCP
+
+An MCP server that lets your AI assistant safely read fault codes, freeze frames, and live sensor data from your car over OBD II and UDS.
+
+- **Read-only by default:** Coding, writing, flashing, and security unlocks are permanently blocked.
+- **Safe live recording:** Multi-signal logging is rate-limited and auto-throttled so it cannot flood your car's CAN bus.
+- **Optional fault clearing:** Disabled by default. Can be enabled in your local config with mandatory confirmation and automatic fault backup.
+
+## Requirements
+
+- Linux with Python 3.11+
+- A supported OBD II adapter:
+  - **J2534 PassThru** (tested with MongoosePro JLR `18e1:0104` via native Linux driver or Windows DLL bridge)
+  - **SocketCAN** (`can0`)
+
+## Installation
+
+```bash
+git clone https://github.com/DaveeeDev/OBD2-MCP.git
+cd OBD2-MCP
+python3 -m venv .venv
+.venv/bin/pip install -e .
+cp config/server.example.yaml config/server.yaml
+```
+
+Then follow [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) to set up your adapter driver and choose `j2534_native`, `j2534_dll_bridge`, or `socketcan` in `config/server.yaml`.
+
+Verify your adapter on the desk before plugging into the car:
+
+```bash
+.venv/bin/obd-bench-check
+```
+
+## Connect to Your MCP Client
+
+Add the server to your MCP client config (VS Code, Antigravity, Claude Desktop, etc.):
+
+```json
+{
+  "mcpServers": {
+    "obd2": {
+      "command": "/path/to/OBD2-MCP/.venv/bin/obd-mcp-server",
+      "args": ["--config", "/path/to/OBD2-MCP/config/server.yaml"]
+    }
+  }
+}
+```
+
+## Getting Started
+
+1. **Plug into the car:** Connect the adapter to your car's OBD II port and turn **ignition ON** (or start the engine for live driving data).
+2. **Start a guided session:** Open a new chat in your MCP client and invoke the `start_diagnosis` prompt (or ask: *"Check my OBD connection and vehicle context."*).
+   - If this is your first session, the assistant asks for make, model, model year, engine, and transmission, then saves them in `config/vehicle_context.yaml`.
+   - If no matching vehicle profile exists yet, it offers to scan your car's modules (`discover_ecus`) and save a profile under `profiles/platforms/<make_platform>/` and `profiles/vehicles/<profile>.yaml` (`save_discovered_profile`).
+3. **Run diagnostics:** Once connected, ask naturally in chat, for example:
+   - *"Read all fault codes and freeze frames."*
+   - *"Show available live signals and read coolant temperature, RPM, and battery voltage."*
+   - *"Record RPM, vehicle speed, rail pressure, and EGR error for 30 seconds while I brake from 50 km/h, then inspect the stall window."*
+
+> **Safety note:** Never look at or operate your laptop while driving. Use a passenger or start a timed recording while stationary before driving.
+
+See [PLAN.md](PLAN.md) for current feature status, live-tested functionality, and upcoming milestones. Your local `config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, and `backups/` are gitignored so private vehicle data stays on your machine.

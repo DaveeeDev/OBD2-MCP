@@ -1,0 +1,16 @@
+id: bcm
+name: Brake Control Module (BCM)
+role: ABS / DSTC / brake pressure
+bus: hs_can
+tx_id: 1888
+rx_id: 1896
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids: []
+verified: true
+source: Auto-discovered live on 2007 Volvo V70 P3 D5244T4 (2.4 D5)
+notes: Responded to UDS 0x3E; ID DIDs 0xF187/F188/F191 returned NRC 0x31
+signals: []

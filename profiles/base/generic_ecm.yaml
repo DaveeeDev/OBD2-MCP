@@ -1,0 +1,16 @@
+id: ecm
+name: "Generic Engine Control Module (ECM)"
+role: "Standard ISO 15765-4 / SAE J1979 Engine Control Module"
+bus: hs_can
+tx_id: 0x7E0
+rx_id: 0x7E8
+supports_obd2: true
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: true
+identification_dids: [0xF190, 0xF188, 0xF191]
+verified: true
+source: "ISO 15765-4 / SAE J1979 standard ECM physical addressing (0x7E0/0x7E8)"
+notes: "Works out of the box on standard OBD II vehicles; run `discover_ecus` to map additional modules."
+signals: []

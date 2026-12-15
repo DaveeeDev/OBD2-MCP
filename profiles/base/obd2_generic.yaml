@@ -1,0 +1,395 @@
+name: "SAE J1979 Generic OBD II Mode 0x01 Signals"
+description: >-
+  Standardized OBD II live PIDs defined by SAE J1979 / ISO 15031-5.
+  Works across virtually all OBD II compliant vehicles.
+signals:
+  - id: engine_load_pct
+    name: "Calculated Engine Load"
+    description: "Calculated engine load value (SAE J1979 PID 0x04)"
+    protocol: obd2
+    pid: 0x04
+    unit: "%"
+    category: engine
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: coolant_temp_c
+    name: "Engine Coolant Temperature"
+    description: "Engine coolant temperature (SAE J1979 PID 0x05)"
+    protocol: obd2
+    pid: 0x05
+    unit: "°C"
+    category: engine
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: -40.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: intake_manifold_pressure_kpa
+    name: "Intake Manifold Absolute Pressure"
+    description: "Intake manifold absolute pressure (SAE J1979 PID 0x0B)"
+    protocol: obd2
+    pid: 0x0B
+    unit: "kPa"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: engine_rpm
+    name: "Engine Speed"
+    description: "Engine speed in RPM (SAE J1979 PID 0x0C)"
+    protocol: obd2
+    pid: 0x0C
+    unit: "rpm"
+    category: engine
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 0.25
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: vehicle_speed_kmh
+    name: "Vehicle Speed"
+    description: "Vehicle speed (SAE J1979 PID 0x0D)"
+    protocol: obd2
+    pid: 0x0D
+    unit: "km/h"
+    category: chassis
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: intake_air_temp_c
+    name: "Intake Air Temperature"
+    description: "Intake air temperature (SAE J1979 PID 0x0F)"
+    protocol: obd2
+    pid: 0x0F
+    unit: "°C"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: -40.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: maf_g_s
+    name: "Mass Air Flow (MAF)"
+    description: "Mass air flow sensor rate (SAE J1979 PID 0x10)"
+    protocol: obd2
+    pid: 0x10
+    unit: "g/s"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 0.01
+      offset: 0.0
+      decimals: 2
+    verified: true
+    source: "SAE J1979"
+
+  - id: throttle_position_pct
+    name: "Throttle Position"
+    description: "Throttle position (SAE J1979 PID 0x11)"
+    protocol: obd2
+    pid: 0x11
+    unit: "%"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: engine_run_time_s
+    name: "Run Time Since Engine Start"
+    description: "Run time since engine start (SAE J1979 PID 0x1F)"
+    protocol: obd2
+    pid: 0x1F
+    unit: "s"
+    category: engine
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 1.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: distance_with_mil_km
+    name: "Distance Traveled With MIL On"
+    description: "Distance traveled while malfunction indicator lamp is active (SAE J1979 PID 0x21)"
+    protocol: obd2
+    pid: 0x21
+    unit: "km"
+    category: diagnostics
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 1.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: fuel_rail_gauge_pressure_kpa
+    name: "Fuel Rail Gauge Pressure"
+    description: "Fuel rail gauge pressure — common-rail diesel / direct injection (SAE J1979 PID 0x23)"
+    protocol: obd2
+    pid: 0x23
+    unit: "kPa"
+    category: fuel
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 10.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: commanded_egr_pct
+    name: "Commanded EGR"
+    description: "Commanded exhaust gas recirculation (SAE J1979 PID 0x2C)"
+    protocol: obd2
+    pid: 0x2C
+    unit: "%"
+    category: emissions
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: egr_error_pct
+    name: "EGR Error"
+    description: "EGR error percentage; negative = less than commanded, positive = more (SAE J1979 PID 0x2D)"
+    protocol: obd2
+    pid: 0x2D
+    unit: "%"
+    category: emissions
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.78125
+      offset: -100.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: warmups_since_clear
+    name: "Warm-Ups Since Codes Cleared"
+    description: "Number of warm-ups since DTCs were cleared (SAE J1979 PID 0x30)"
+    protocol: obd2
+    pid: 0x30
+    unit: "count"
+    category: diagnostics
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: distance_since_clear_km
+    name: "Distance Since Codes Cleared"
+    description: "Distance traveled since DTCs were cleared (SAE J1979 PID 0x31)"
+    protocol: obd2
+    pid: 0x31
+    unit: "km"
+    category: diagnostics
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 1.0
+      offset: 0.0
+      decimals: 0
+    verified: true
+    source: "SAE J1979"
+
+  - id: barometric_pressure_kpa
+    name: "Absolute Barometric Pressure"
+    description: "Absolute barometric pressure (SAE J1979 PID 0x33)"
+    protocol: obd2
+    pid: 0x33
+    unit: "kPa"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: control_module_voltage_v
+    name: "Control Module Voltage"
+    description: "Control module supply voltage (SAE J1979 PID 0x42)"
+    protocol: obd2
+    pid: 0x42
+    unit: "V"
+    category: electrical
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 2
+      scale: 0.001
+      offset: 0.0
+      decimals: 2
+    verified: true
+    source: "SAE J1979"
+
+  - id: relative_throttle_position_pct
+    name: "Relative Throttle Position"
+    description: "Relative throttle position (SAE J1979 PID 0x45)"
+    protocol: obd2
+    pid: 0x45
+    unit: "%"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: ambient_air_temp_c
+    name: "Ambient Air Temperature"
+    description: "Ambient air temperature (SAE J1979 PID 0x46)"
+    protocol: obd2
+    pid: 0x46
+    unit: "°C"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: -40.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: accel_pedal_pos_d_pct
+    name: "Accelerator Pedal Position D"
+    description: "Accelerator pedal position D (SAE J1979 PID 0x49)"
+    protocol: obd2
+    pid: 0x49
+    unit: "%"
+    category: driver_input
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: accel_pedal_pos_e_pct
+    name: "Accelerator Pedal Position E"
+    description: "Accelerator pedal position E (SAE J1979 PID 0x4A)"
+    protocol: obd2
+    pid: 0x4A
+    unit: "%"
+    category: driver_input
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: commanded_throttle_actuator_pct
+    name: "Commanded Throttle Actuator"
+    description: "Commanded throttle actuator control (SAE J1979 PID 0x4C)"
+    protocol: obd2
+    pid: 0x4C
+    unit: "%"
+    category: air
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 0.3921568627
+      offset: 0.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"
+
+  - id: engine_oil_temp_c
+    name: "Engine Oil Temperature"
+    description: "Engine oil temperature (SAE J1979 PID 0x5C)"
+    protocol: obd2
+    pid: 0x5C
+    unit: "°C"
+    category: engine
+    scaling:
+      kind: linear
+      byte_offset: 0
+      byte_length: 1
+      scale: 1.0
+      offset: -40.0
+      decimals: 1
+    verified: true
+    source: "SAE J1979"

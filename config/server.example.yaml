@@ -1,0 +1,63 @@
+# OBD2-MCP Configuration (Template)
+# Copy this file to `config/server.yaml` and adjust it to your local setup.
+# `config/server.yaml` is gitignored so your personal settings stay local.
+#
+# Where files live:
+#   - Vehicle profiles:   `profiles/vehicles/` (select one below)
+#   - Persistent AI notes:`config/vehicle_context.yaml` (optional, gitignored)
+#   - Logs & recordings:  `logs/`, `recordings/`, `backups/` (all gitignored)
+
+vehicle:
+  # Path to the vehicle profile inside the repository (or an absolute path).
+  # Can also be overridden with the OBD_VEHICLE_PROFILE environment variable.
+  profile: "profiles/vehicles/generic_obd2.yaml"
+  # Local file where the AI assistant can save confirmed vehicle details
+  # (model year, platform, engine code, transmission, known symptoms).
+  context_file: "config/vehicle_context.yaml"
+
+transport:
+  # Available hardware backends (overrideable via OBD_TRANSPORT_BACKEND):
+  #   - "j2534_native"      : Native Linux J2534 driver (.so via ctypes, e.g. libj2534_mongoose.so)
+  #   - "j2534_dll_bridge"  : Windows 32-bit J2534 DLL via Wine or Windows VM TCP bridge
+  #   - "socketcan"         : Linux SocketCAN interface (e.g. can0 via mongoose-socketcan)
+  backend: "j2534_native"
+
+  # Options for `j2534_native` (native Linux shared library .so)
+  j2534_native:
+    library_path: "/usr/local/lib/libj2534_mongoose.so"
+    serial_device: "/dev/ttyACM0"
+    device_name: null
+    # Attempt MS-CAN (pins 3/11, 125 kbps) on connect; cleanly degrades to HS-CAN-only if unsupported
+    enable_ms_can: true
+
+  # Options for `j2534_dll_bridge` (official Windows 32-bit J2534 DLL via Wine or Windows VM)
+  j2534_dll_bridge:
+    # Mode: "wine_stdio" (local Wine) | "tcp" (Windows VM TCP bridge)
+    mode: "wine_stdio"
+    dll_path: "C:\\Program Files (x86)\\Drew Technologies, Inc\\J2534\\MongoosePro JLR\\monpa432.dll"
+    wine_binary: "wine"
+    wine_prefix: null
+    win32_python: "C:\\Python311-32\\python.exe"
+    bridge_script: "scripts/j2534_win32_bridge.py"
+    tcp_host: "127.0.0.1"
+    tcp_port: 25340
+    rpc_timeout_sec: 10.0
+    enable_ms_can: true
+
+  # Options for `socketcan` (e.g. mongoose-socketcan)
+  socketcan:
+    hs_can_interface: "can0"
+    ms_can_interface: null
+
+safety:
+  # IMPORTANT: Configurable ONLY in your local `config/server.yaml` (never modifiable by the LLM).
+  # Default is `false` (DTC clearing is disabled and not exposed as an MCP tool).
+  # When `true`, `prepare_clear_dtcs` and `clear_dtcs` are enabled with two-step confirmation,
+  # user warning, and automatic DTC + freeze-frame backup before clearing.
+  allow_clear_dtcs: false
+  confirmation_token_ttl_sec: 60
+
+storage:
+  logs_dir: "logs"
+  recordings_dir: "recordings"
+  backups_dir: "backups"

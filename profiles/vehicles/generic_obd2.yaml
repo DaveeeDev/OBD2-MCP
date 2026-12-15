@@ -1,0 +1,15 @@
+id: generic_obd2
+name: "Generic OBD II Vehicle"
+make: Generic
+model: OBD II
+year: 2008
+engine_code: ""
+notes: >-
+  Neutral starting profile using only standard SAE J1979 OBD II PIDs on ECM (0x7E0/0x7E8).
+  Use `discover_ecus` and `save_discovered_profile` to build a vehicle-specific profile from
+  live responses.
+base_obd2: base/obd2_generic.yaml
+platform: base/generic_platform.yaml
+ecus:
+  - base/generic_ecm.yaml
+dtc_overrides: []

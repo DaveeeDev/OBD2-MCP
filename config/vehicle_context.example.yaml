@@ -1,0 +1,14 @@
+# Optional persistent vehicle context (Template)
+# Copy to `config/vehicle_context.yaml` (gitignored) or let the AI assistant
+# create and update it automatically via `update_vehicle_context`.
+# ECU definitions live in `profiles/`, not here.
+
+make: ""
+model: ""
+model_year: null
+platform: ""
+engine_code: ""
+transmission: ""
+fuel_type: ""
+notes: []
+signal_notes: {}

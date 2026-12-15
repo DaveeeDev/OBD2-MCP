@@ -1,0 +1,1584 @@
+"""High-level diagnostic orchestrator implementing all Milestone 1 workflows."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+import yaml
+
+from obd_mcp.config import ServerConfig, resolve_project_path
+from obd_mcp.core.audit import AuditLogger
+from obd_mcp.core.recorder import HARD_MAX_SIGNALS, SignalRecorder
+from obd_mcp.core.vehicle_context import VehicleContextStore
+from obd_mcp.errors import (
+    AdapterDisconnectedError,
+    NoVehicleResponseError,
+    ObdError,
+    ProfileValidationError,
+    SafetyBlockedError,
+    UdsNegativeResponseError,
+)
+from obd_mcp.profiles.loader import load_vehicle_profile
+from obd_mcp.profiles.scaling import decode_signal
+from obd_mcp.profiles.schema import EcuDefinition, SignalDefinition, VehicleProfile
+from obd_mcp.protocol.dtc import (
+    decode_dtc_2bytes,
+    decode_ftb,
+    encode_dtc_3bytes,
+    lookup_dtc_description,
+)
+from obd_mcp.protocol.obd2 import Obd2Client
+from obd_mcp.protocol.uds import UdsClient
+from obd_mcp.safety.confirmation import ConfirmationGate
+from obd_mcp.safety.envelope import clear_dtcs_warning_envelope, read_only_envelope
+from obd_mcp.safety.firewall import FirewallDecision, SafetyFirewall
+from obd_mcp.transport.base import ConnectionState, TransportAdapter
+from obd_mcp.transport.usb_probe import probe_mongoose_usb
+
+STANDARD_ID_DID_NAMES: dict[int, str] = {
+    0xF190: "vin",
+    0xF187: "spare_part_number",
+    0xF188: "software_number",
+    0xF189: "ecu_software_version",
+    0xF191: "hardware_number",
+}
+
+FREEZE_FRAME_DEFAULT_SIGNALS: tuple[str, ...] = (
+    "engine_rpm",
+    "vehicle_speed_kmh",
+    "coolant_temp_c",
+    "engine_load_pct",
+    "fuel_rail_gauge_pressure_kpa",
+    "maf_g_s",
+    "intake_manifold_pressure_kpa",
+    "commanded_egr_pct",
+    "egr_error_pct",
+    "control_module_voltage_v",
+)
+
+
+class DiagnosticService:
+    """Orchestrates VehicleProfile, SafetyFirewall, Protocol Clients, Recorder, and Audit."""
+
+    def __init__(
+        self,
+        *,
+        config: ServerConfig,
+        profile: VehicleProfile,
+        transport: TransportAdapter,
+        project_root: Path,
+    ) -> None:
+        self._config = config
+        self._profile = profile
+        self._transport = transport
+        self._project_root = project_root
+
+        logs_dir = resolve_project_path(config.storage.logs_dir, project_root)
+        recordings_dir = resolve_project_path(config.storage.recordings_dir, project_root)
+        self._backups_dir = resolve_project_path(config.storage.backups_dir, project_root)
+        self._backups_dir.mkdir(parents=True, exist_ok=True)
+        context_path = resolve_project_path(config.vehicle.context_file, project_root)
+        self._vehicle_context = VehicleContextStore(context_path)
+
+        self._audit = AuditLogger(logs_dir)
+        self._firewall = SafetyFirewall(
+            allow_clear_dtcs=config.safety.allow_clear_dtcs,
+            audit_hook=self._on_firewall_decision,
+        )
+        self._confirmation = ConfirmationGate(ttl_sec=config.safety.confirmation_token_ttl_sec)
+        self._obd = Obd2Client(transport, self._firewall)
+        self._uds = UdsClient(transport, self._firewall)
+        self._recorder = SignalRecorder(
+            obd_client=self._obd,
+            uds_client=self._uds,
+            recordings_dir=recordings_dir,
+            audit=self._audit,
+        )
+
+    @property
+    def profile(self) -> VehicleProfile:
+        return self._profile
+
+    @property
+    def firewall(self) -> SafetyFirewall:
+        return self._firewall
+
+    @property
+    def allow_clear_dtcs(self) -> bool:
+        return self._firewall.allow_clear_dtcs
+
+    @property
+    def audit(self) -> AuditLogger:
+        return self._audit
+
+    def close(self) -> None:
+        """Deterministically close the underlying hardware transport."""
+        self._transport.close()
+
+    def _on_firewall_decision(self, decision: FirewallDecision, target: str) -> None:
+        if not decision.allowed or decision.tier != "tier0_read":
+            self._audit.log(
+                "firewall_decision",
+                allowed=decision.allowed,
+                protocol=decision.protocol,
+                service_id=f"0x{decision.service_id:02X}",
+                tier=decision.tier,
+                reason=decision.reason,
+                target=target,
+            )
+
+    def _probe_ecu_responsive(self, ecu: EcuDefinition) -> tuple[bool, float | None, str | None]:
+        """Safely probe whether an ECU responds (Tier 0 read-only)."""
+        if not self._transport.is_bus_available(ecu.bus):
+            return False, None, f"Bus '{ecu.bus}' is not active."
+        if ecu.supports_uds:
+            try:
+                lat = self._uds.tester_present(
+                    ecu_id=ecu.id,
+                    bus=ecu.bus,
+                    tx_id=ecu.tx_id,
+                    rx_id=ecu.rx_id,
+                    timeout_ms=400,
+                    extended_addressing=ecu.extended_addressing,
+                )
+                return True, lat, None
+            except ObdError as exc:
+                if not ecu.supports_obd2:
+                    return False, None, exc.message
+        if ecu.supports_obd2:
+            try:
+                resp = self._obd.read_pid(
+                    ecu_id=ecu.id,
+                    bus=ecu.bus,
+                    tx_id=ecu.tx_id,
+                    rx_id=ecu.rx_id,
+                    pid=0x00,
+                    timeout_ms=400,
+                    extended_addressing=ecu.extended_addressing,
+                )
+                return True, resp.latency_ms, None
+            except ObdError as exc:
+                return False, None, exc.message
+        return False, None, "No supported diagnostic protocol configured."
+
+    def get_connection_status(self) -> dict[str, object]:
+        """Check adapter connection, USB detection, VBatt, vehicle response, and active profile."""
+        status = self._transport.get_status()
+        usb = probe_mongoose_usb()
+        vehicle_responding = False
+        probe_latency_ms: float | None = None
+
+        troubleshooting_hints: list[str] = []
+        if not status.connected:
+            if not usb.detected:
+                troubleshooting_hints.append(
+                    "No Drew Technologies USB adapter (18e1:*) detected in /sys/bus/usb/devices. "
+                    "Check USB cable/port (`lsusb | grep 18e1`) and `dmesg | tail -n 20`."
+                )
+            elif usb.permission_hint:
+                troubleshooting_hints.append(usb.permission_hint)
+            elif not usb.serial_device:
+                troubleshooting_hints.append(
+                    "USB adapter detected, but no /dev/ttyACM* serial node is bound. "
+                    "Check `lsmod | grep cdc_acm` and `dmesg | tail -n 20`."
+                )
+
+        if status.connected and status.capabilities.active_buses:
+            # Safely ping the first OBD/HS-CAN ECU to verify actual CAN communication
+            primary = next(
+                (e for e in self._profile.ecus.values() if e.supports_obd2),
+                next(iter(self._profile.ecus.values())),
+            )
+            vehicle_responding, probe_latency_ms, _ = self._probe_ecu_responsive(primary)
+            if vehicle_responding:
+                status.state = ConnectionState.VEHICLE_CONNECTED
+            elif status.state == ConnectionState.VEHICLE_CONNECTED:
+                status.state = ConnectionState.ADAPTER_READY_NO_VEHICLE
+                status.notes.append(
+                    "Battery voltage detected, but no ECU responded (check that ignition is ON)."
+                )
+
+        self._audit.log(
+            "get_connection_status",
+            backend=status.backend,
+            state=status.state.value,
+            vbatt_v=status.vbatt_v,
+            vehicle_responding=vehicle_responding,
+        )
+        return {
+            "state": status.state.value,
+            "connected": status.connected,
+            "vehicle_responding": vehicle_responding,
+            "probe_latency_ms": probe_latency_ms,
+            "backend": status.backend,
+            "adapter": {
+                "name": status.adapter_name,
+                "driver_version": status.driver_version,
+                "firmware_version": status.firmware_version,
+                "api_version": status.api_version,
+                "vbatt_v": status.vbatt_v,
+                "usb_device_detected": status.usb_device_detected,
+                "usb_description": status.usb_description,
+                "serial_device": status.serial_device,
+                "serial_readable": usb.serial_readable,
+                "available_tty_acm": usb.available_tty_acm or [],
+                "capabilities": asdict(status.capabilities),
+            },
+            "troubleshooting_hints": troubleshooting_hints,
+            "vehicle_profile": {
+                "id": self._profile.id,
+                "name": self._profile.name,
+                "platform": self._profile.platform_name,
+                "ecu_count": len(self._profile.ecus),
+            },
+            "safety_policy": {
+                "read_only_default": True,
+                "coding_and_flashing": "PERMANENTLY_BLOCKED",
+                "allow_clear_dtcs": self._firewall.allow_clear_dtcs,
+            },
+            "notes": status.notes,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def list_ecus(self, *, probe: bool = False) -> dict[str, object]:
+        """List all ECUs defined in the loaded vehicle profile, optionally probing reachability."""
+        items: list[dict[str, object]] = []
+        for ecu in self._profile.ecus.values():
+            bus = self._profile.get_bus(ecu.bus)
+            entry: dict[str, object] = {
+                "id": ecu.id,
+                "name": ecu.name,
+                "role": ecu.role,
+                "bus": ecu.bus,
+                "bus_baudrate": bus.baudrate,
+                "tx_id": f"0x{ecu.tx_id:03X}",
+                "rx_id": f"0x{ecu.rx_id:03X}",
+                "supports_obd2": ecu.supports_obd2,
+                "supports_uds": ecu.supports_uds,
+                "supports_multi_did": ecu.supports_multi_did,
+                "signal_count": len(ecu.signals),
+                "verified": ecu.verified,
+                "source": ecu.source,
+            }
+            if probe:
+                ok, lat, err = self._probe_ecu_responsive(ecu)
+                entry["reachable"] = ok
+                entry["latency_ms"] = lat
+                if err:
+                    entry["probe_note"] = err
+            items.append(entry)
+
+        self._audit.log("list_ecus", probe=probe, count=len(items))
+        return {
+            "vehicle": self._profile.name,
+            "ecus": items,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def discover_ecus(
+        self,
+        *,
+        bus: str = "hs_can",
+        tx_start: int = 0x700,
+        tx_end: int = 0x7F7,
+        rx_offset: int = 8,
+        rx_offsets: list[int] | None = None,
+        extended_addressing: bool = False,
+        timeout_ms: int = 60,
+    ) -> dict[str, object]:
+        """Safely scan diagnostic CAN IDs (Tier-0 read-only).
+
+        Supports standard 11-bit IDs (0x700..0x7F7), multiple `rx_offsets` (e.g. [8, 0x6A]),
+        and optional 29-bit extended addressing (`extended_addressing=True`, e.g. 0x18DA00F1).
+        """
+        known_buses = set(self._profile.buses.keys()) | {"hs_can", "ms_can"}
+        if bus not in known_buses:
+            available = ", ".join(sorted(known_buses))
+            raise ValueError(f"Unknown bus '{bus}'. Supported buses: {available}")
+        if extended_addressing:
+            if tx_start < 0x00000000 or tx_end > 0x1FFFFFFF or tx_start > tx_end:
+                raise ValueError("Invalid 29-bit CAN ID range (must be 0x0..0x1FFFFFFF).")
+            if (tx_end - tx_start) > 256:
+                raise ValueError("29-bit scan range is capped at 256 IDs per call for bus safety.")
+        elif tx_start < 0x700 or tx_end > 0x7F7 or tx_start > tx_end:
+            raise ValueError(
+                "11-bit scan range must stay within standard diagnostic IDs 0x700..0x7F7 "
+                "(with tx_start <= tx_end)."
+            )
+
+        offsets = rx_offsets if rx_offsets else [rx_offset]
+        if len(offsets) > 4:
+            raise ValueError("At most 4 rx_offsets may be scanned per call.")
+        for off in offsets:
+            if off < 1 or off > 0x10000:
+                raise ValueError(f"Invalid rx_offset {off} (must be 1..0x10000).")
+        clamped_timeout = max(30, min(timeout_ms, 250))
+
+        if not self._transport.is_bus_available(bus):
+            raise AdapterDisconnectedError(
+                f"Bus '{bus}' is not active on the connected adapter. "
+                "Check `get_connection_status` first."
+            )
+
+        existing_by_addr = {
+            (e.bus, e.tx_id, e.rx_id): e.id for e in self._profile.ecus.values()
+        }
+        discovered: list[dict[str, object]] = []
+        scanned_count = 0
+
+        if extended_addressing:
+            scan_order = list(range(tx_start, tx_end + 1))
+        else:
+            # Prioritize standard OBD II powertrain IDs (0x7E0..0x7E7) first
+            priority_ids = [
+                tid for tid in range(max(tx_start, 0x7E0), min(tx_end, 0x7E7) + 1)
+            ]
+            other_ids = [
+                tid
+                for tid in range(tx_start, tx_end + 1)
+                if tid != 0x7DF and not (0x7E0 <= tid <= 0x7EF)
+            ]
+            scan_order = priority_ids + other_ids
+
+        max_can_id = 0x1FFFFFFF if extended_addressing else 0x7FF
+        for tx_id in scan_order:
+            for cur_offset in offsets:
+                rx_id = tx_id + cur_offset
+                if rx_id > max_can_id:
+                    continue
+                scanned_count += 1
+                probe_label = f"scan_0x{tx_id:X}"
+                is_std_obd = (not extended_addressing) and (0x7E0 <= tx_id <= 0x7E7)
+                probe_timeout = max(clamped_timeout, 120) if is_std_obd else clamped_timeout
+
+                latency_ms: float | None = None
+                responded_via: str | None = None
+                try:
+                    latency_ms = self._uds.tester_present(
+                        ecu_id=probe_label,
+                        bus=bus,
+                        tx_id=tx_id,
+                        rx_id=rx_id,
+                        timeout_ms=probe_timeout,
+                        extended_addressing=extended_addressing,
+                    )
+                    responded_via = "uds_0x3E"
+                except UdsNegativeResponseError:
+                    latency_ms = 0.0
+                    responded_via = "uds_nrc"
+                except ObdError:
+                    if is_std_obd:
+                        try:
+                            obd_resp = self._obd.read_pid(
+                                ecu_id=probe_label,
+                                bus=bus,
+                                tx_id=tx_id,
+                                rx_id=rx_id,
+                                pid=0x00,
+                                timeout_ms=probe_timeout,
+                                extended_addressing=extended_addressing,
+                            )
+                            latency_ms = obd_resp.latency_ms
+                            responded_via = "obd2_0x01"
+                        except ObdError:
+                            continue
+                    else:
+                        continue
+
+                ident: dict[str, str] = {}
+                supported_id_dids: list[str] = []
+                for did, field_name in STANDARD_ID_DID_NAMES.items():
+                    try:
+                        did_resp = self._uds.read_did(
+                            ecu_id=probe_label,
+                            bus=bus,
+                            tx_id=tx_id,
+                            rx_id=rx_id,
+                            did=did,
+                            timeout_ms=500,
+                            extended_addressing=extended_addressing,
+                        )
+                        text = (
+                            bytes(b for b in did_resp.data if 32 <= b <= 126)
+                            .decode("ascii")
+                            .strip()
+                        )
+                        if did == 0xF190:
+                            text = re.sub(r"[^A-HJ-NPR-Z0-9]", "", text.upper())[:17]
+                        if text:
+                            ident[field_name] = text
+                            supported_id_dids.append(f"0x{did:04X}")
+                    except (ObdError, ValueError):
+                        continue
+
+                supports_obd2 = False
+                supported_obd_pids: list[str] = []
+                if is_std_obd:
+                    pids = self._obd.read_supported_pids(
+                        ecu_id=probe_label,
+                        bus=bus,
+                        tx_id=tx_id,
+                        rx_id=rx_id,
+                        extended_addressing=extended_addressing,
+                    )
+                    if pids:
+                        supports_obd2 = True
+                        supported_obd_pids = [f"0x{p:02X}" for p in pids]
+
+                discovered.append(
+                    {
+                        "bus": bus,
+                        "tx_id": f"0x{tx_id:03X}",
+                        "rx_id": f"0x{rx_id:03X}",
+                        "rx_offset": cur_offset,
+                        "extended_addressing": extended_addressing,
+                        "latency_ms": latency_ms,
+                        "responded_via": responded_via,
+                        "supports_obd2": supports_obd2,
+                        "supported_obd2_pid_count": len(supported_obd_pids),
+                        "identification": ident,
+                        "supported_id_dids": supported_id_dids,
+                        "already_in_profile_as": existing_by_addr.get((bus, tx_id, rx_id)),
+                    }
+                )
+                break  # Found a valid rx_offset for this tx_id; move to next tx_id
+
+        self._audit.log(
+            "discover_ecus",
+            bus=bus,
+            tx_range=f"0x{tx_start:03X}-0x{tx_end:03X}",
+            scanned_count=scanned_count,
+            discovered_count=len(discovered),
+        )
+        return {
+            "bus": bus,
+            "tx_range": f"0x{tx_start:03X}..0x{tx_end:03X}",
+            "rx_offset": rx_offset,
+            "scanned_count": scanned_count,
+            "discovered_count": len(discovered),
+            "discovered_ecus": discovered,
+            "assistant_hint": (
+                "Review the discovered ECUs, identify each module from its CAN ID and "
+                "identification strings (HW/SW/VIN), save confirmed ECUs with "
+                "`update_vehicle_context`, or export a local profile draft with "
+                "`save_discovered_profile`."
+            ),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    @staticmethod
+    def _slugify(value: str) -> str:
+        slug = re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
+        return re.sub(r"_+", "_", slug)
+
+    def save_discovered_profile(
+        self,
+        *,
+        profile_id: str,
+        name: str,
+        make: str,
+        model: str,
+        year: int,
+        engine_code: str,
+        ecus: list[dict[str, object]],
+        platform: str = "",
+        base_platform: str | None = None,
+        notes: str = "",
+        activate: bool = True,
+    ) -> dict[str, object]:
+        """Generate and schema-validate a vehicle YAML profile from discovered ECUs.
+
+        Organizes platform and ECU definitions cleanly under `profiles/platforms/<make_platform>/`
+        (e.g. `profiles/platforms/volvo_p3/ecm.yaml`) and the vehicle entry under
+        `profiles/vehicles/<profile_id>.yaml`. Reuses existing `platform.yaml`,
+        `dtc_overrides.yaml`, and matching ECU files when present.
+        """
+        if not re.fullmatch(r"[a-z0-9_]{3,64}", profile_id):
+            raise ValueError(
+                "profile_id must be 3-64 lowercase alphanumeric/underscore characters "
+                "(e.g. '2007_volvo_v70_p3_d5')."
+            )
+        if not ecus:
+            raise ValueError("At least one discovered ECU is required to save a vehicle profile.")
+
+        profiles_root = self._project_root / "profiles"
+        reused_platform = False
+        dtc_overrides: list[str] = []
+        platform_ecu_by_addr: dict[tuple[str, int, int], str] = {}
+
+        if base_platform:
+            if ".." in base_platform or Path(base_platform).is_absolute():
+                raise ValueError("base_platform must be a relative path inside `profiles/`.")
+            platform_rel = base_platform
+            platform_file = (profiles_root / platform_rel).resolve()
+            if not platform_file.is_file():
+                raise ValueError(f"base_platform not found under profiles/: {base_platform}")
+            plat_dir = platform_file.parent
+        else:
+            make_slug = self._slugify(make) or "generic"
+            plat_part = self._slugify(platform or model) or "default"
+            if plat_part == make_slug or plat_part.startswith(f"{make_slug}_"):
+                platform_slug = plat_part
+            else:
+                platform_slug = f"{make_slug}_{plat_part}"
+            plat_dir = profiles_root / "platforms" / platform_slug
+            platform_rel = f"platforms/{platform_slug}/platform.yaml"
+            platform_file = plat_dir / "platform.yaml"
+
+        if platform_file.is_file():
+            reused_platform = True
+            cand_dtc = plat_dir / "dtc_overrides.yaml"
+            if cand_dtc.is_file():
+                dtc_overrides.append(str(cand_dtc.relative_to(profiles_root)))
+            if plat_dir.is_dir():
+                for existing_ecu_file in sorted(plat_dir.glob("*.yaml")):
+                    if existing_ecu_file.name in {"platform.yaml", "dtc_overrides.yaml"}:
+                        continue
+                    try:
+                        parsed = yaml.safe_load(existing_ecu_file.read_text(encoding="utf-8"))
+                        if isinstance(parsed, dict) and {"bus", "tx_id", "rx_id"}.issubset(parsed):
+                            key = (
+                                str(parsed["bus"]),
+                                int(parsed["tx_id"]),
+                                int(parsed["rx_id"]),
+                            )
+                            platform_ecu_by_addr[key] = str(
+                                existing_ecu_file.relative_to(profiles_root)
+                            )
+                    except (OSError, yaml.YAMLError, ValueError):
+                        continue
+        else:
+            plat_dir.mkdir(parents=True, exist_ok=True)
+            plat_short_id = self._slugify(platform) if platform else plat_dir.name
+            plat_label = f"{make} {platform}".strip() if platform else f"{make} {model}".strip()
+            platform_doc = {
+                "id": plat_short_id,
+                "name": f"{plat_label} Platform",
+                "description": f"Generic platform definition for {plat_label} vehicles.",
+                "gateway_ecu": None,
+                "buses": [b.model_dump() for b in self._profile.buses.values()],
+            }
+            platform_file.write_text(
+                yaml.safe_dump(platform_doc, sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+
+        ecu_refs: list[str] = []
+        reused_ecus: list[str] = []
+        created_ecus: list[str] = []
+
+        for idx, raw_ecu in enumerate(ecus):
+            ecu_id = str(raw_ecu.get("id", f"ecu_{idx}")).strip().lower()
+            if not re.fullmatch(r"[a-z0-9_]+", ecu_id):
+                raise ValueError(f"Invalid ECU id: {ecu_id!r}")
+            bus_id = str(raw_ecu.get("bus") or "hs_can")
+            tx_raw = raw_ecu["tx_id"]
+            rx_raw = raw_ecu["rx_id"]
+            tx_int = int(tx_raw, 0) if isinstance(tx_raw, str) else int(str(tx_raw))
+            rx_int = int(rx_raw, 0) if isinstance(rx_raw, str) else int(str(rx_raw))
+
+            existing_rel = platform_ecu_by_addr.get((bus_id, tx_int, rx_int))
+            if existing_rel is not None:
+                ecu_refs.append(existing_rel)
+                reused_ecus.append(existing_rel)
+                continue
+
+            id_dids_raw = raw_ecu.get("identification_dids", [])
+            id_dids: list[int] = []
+            if isinstance(id_dids_raw, list):
+                for d in id_dids_raw:
+                    id_dids.append(int(d, 0) if isinstance(d, str) else int(str(d)))
+
+            supports_obd2 = bool(raw_ecu.get("supports_obd2", False))
+            ecu_doc = {
+                "id": ecu_id,
+                "name": str(raw_ecu.get("name") or f"ECU {ecu_id.upper()}"),
+                "role": str(raw_ecu.get("role") or "Auto-discovered ECU"),
+                "bus": bus_id,
+                "tx_id": tx_int,
+                "rx_id": rx_int,
+                "supports_obd2": supports_obd2,
+                "supports_uds": True,
+                "supports_multi_did": False,
+                "max_dids_per_request": 1,
+                "inherit_obd2_base": supports_obd2,
+                "identification_dids": id_dids,
+                "verified": True,
+                "source": f"Auto-discovered live on {name}",
+                "notes": str(raw_ecu.get("notes") or ""),
+                "signals": [],
+            }
+            plat_dir.mkdir(parents=True, exist_ok=True)
+            ecu_file = plat_dir / f"{ecu_id}.yaml"
+            ecu_file.write_text(
+                yaml.safe_dump(ecu_doc, sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            ecu_rel = str(ecu_file.relative_to(profiles_root))
+            ecu_refs.append(ecu_rel)
+            created_ecus.append(ecu_rel)
+
+        vehicle_path = profiles_root / "vehicles" / f"{profile_id}.yaml"
+        vehicle_path.parent.mkdir(parents=True, exist_ok=True)
+        vehicle_doc = {
+            "id": profile_id,
+            "name": name,
+            "make": make,
+            "model": model,
+            "year": year,
+            "engine_code": engine_code,
+            "notes": notes or f"Auto-discovered local vehicle profile for {name}.",
+            "base_obd2": "base/obd2_generic.yaml",
+            "platform": platform_rel,
+            "ecus": ecu_refs,
+            "dtc_overrides": dtc_overrides,
+        }
+        vehicle_path.write_text(
+            yaml.safe_dump(vehicle_doc, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+
+        # Strictly validate generated YAML before returning
+        validated = load_vehicle_profile(vehicle_path)
+        if activate:
+            self._profile = validated
+        rel_vehicle_path = str(vehicle_path.relative_to(self._project_root))
+        self._audit.log(
+            "save_discovered_profile",
+            profile_id=validated.id,
+            vehicle_file=rel_vehicle_path,
+            reused_platform=reused_platform,
+            activated=activate,
+            ecu_count=len(validated.ecus),
+        )
+        return {
+            "status": "saved",
+            "profile_id": validated.id,
+            "profile_path": rel_vehicle_path,
+            "platform": platform_rel,
+            "reused_platform": reused_platform,
+            "reused_ecus": reused_ecus,
+            "created_ecus": created_ecus,
+            "ecu_count": len(validated.ecus),
+            "activated": activate,
+            "next_step": (
+                f"Profile '{validated.id}' is now active in this session. To make it persistent "
+                f"across restarts, set `vehicle.profile: \"{rel_vehicle_path}\"` in `config/server.yaml`."
+                if activate
+                else f"Call `switch_vehicle_profile(profile_path='{rel_vehicle_path}')` to activate it live."
+            ),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def switch_vehicle_profile(self, profile_path: str) -> dict[str, object]:
+        """Hot-reload another validated vehicle YAML profile inside `profiles/vehicles/`."""
+        if ".." in profile_path or Path(profile_path).is_absolute():
+            raise ValueError(
+                "profile_path must be a relative path inside `profiles/vehicles/` "
+                "(e.g. 'profiles/vehicles/2007_volvo_v70_p3_d5244t4.yaml')."
+            )
+        resolved = (self._project_root / profile_path).resolve()
+        vehicles_root = (self._project_root / "profiles" / "vehicles").resolve()
+        if vehicles_root not in resolved.parents or not resolved.is_file():
+            raise FileNotFoundError(
+                f"Vehicle profile not found under profiles/vehicles/: {profile_path}"
+            )
+        previous_id = self._profile.id
+        loaded = load_vehicle_profile(resolved)
+        self._profile = loaded
+        self._audit.log(
+            "switch_vehicle_profile",
+            previous_profile=previous_id,
+            new_profile=loaded.id,
+            profile_path=profile_path,
+        )
+        return {
+            "status": "switched",
+            "previous_profile_id": previous_id,
+            "active_profile_id": loaded.id,
+            "active_profile_name": loaded.name,
+            "ecu_ids": sorted(loaded.ecus.keys()),
+            "buses": sorted(loaded.buses.keys()),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_ecu_info(self, ecu_id: str) -> dict[str, object]:
+        """Read ECU identification DIDs (VIN, HW/SW/part number) and optional live OBD PIDs."""
+        ecu = self._profile.get_ecu(ecu_id)
+        ident: dict[str, object] = {}
+        errors: list[str] = []
+
+        if ecu.supports_uds:
+            for did in ecu.identification_dids:
+                field_name = STANDARD_ID_DID_NAMES.get(did, f"did_0x{did:04X}")
+                try:
+                    resp = self._uds.read_did(
+                        ecu_id=ecu.id,
+                        bus=ecu.bus,
+                        tx_id=ecu.tx_id,
+                        rx_id=ecu.rx_id,
+                        did=did,
+                        extended_addressing=ecu.extended_addressing,
+                    )
+                    text = bytes(b for b in resp.data if 32 <= b <= 126).decode("ascii").strip()
+                    ident[field_name] = {
+                        "value": text or resp.data.hex().upper(),
+                        "did": f"0x{did:04X}",
+                        "raw_hex": resp.raw_hex,
+                    }
+                except (UdsNegativeResponseError, ValueError, ObdError) as exc:
+                    errors.append(f"DID 0x{did:04X}: {exc}")
+
+        if "vin" not in ident and ecu.supports_obd2:
+            try:
+                vin = self._obd.read_vin(
+                    ecu_id=ecu.id,
+                    bus=ecu.bus,
+                    tx_id=ecu.tx_id,
+                    rx_id=ecu.rx_id,
+                    extended_addressing=ecu.extended_addressing,
+                )
+                if vin:
+                    ident["vin"] = {"value": vin, "source": "OBD II Mode 0x09 PID 0x02"}
+            except ObdError as exc:
+                errors.append(f"OBD VIN: {exc.message}")
+
+        supported_obd_pids: list[str] = []
+        if ecu.supports_obd2:
+            pids = self._obd.read_supported_pids(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                extended_addressing=ecu.extended_addressing,
+            )
+            supported_obd_pids = [f"0x{p:02X}" for p in pids]
+
+        self._audit.log("read_ecu_info", ecu_id=ecu.id, fields=list(ident.keys()))
+        return {
+            "ecu_id": ecu.id,
+            "ecu_name": ecu.name,
+            "bus": ecu.bus,
+            "identification": ident,
+            "supported_obd2_pids": supported_obd_pids,
+            "warnings": errors,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_dtcs(
+        self,
+        ecu_id: str | None = None,
+        *,
+        include_inactive: bool = False,
+        deduplicate: bool = False,
+    ) -> dict[str, object]:
+        """Read OBD II (stored/pending/permanent) and UDS 0x19 DTCs with plaintext descriptions.
+
+        By default, UDS 0x19 0x02 queries status mask 0x2F (active, pending, confirmed, or
+        failed-since-last-clear) so healthy monitors with only 0x40/0x10 ('not completed')
+        bits are filtered out. Set `include_inactive=True` to query mask 0xFF.
+        """
+        targets = (
+            [self._profile.get_ecu(ecu_id)]
+            if ecu_id is not None
+            else list(self._profile.ecus.values())
+        )
+        uds_mask = 0xFF if include_inactive else 0x2F
+        all_dtcs: list[dict[str, object]] = []
+        ecu_notes: dict[str, str] = {}
+
+        for ecu in targets:
+            if not self._transport.is_bus_available(ecu.bus):
+                ecu_notes[ecu.id] = f"Skipped: bus '{ecu.bus}' is not active."
+                continue
+
+            found_for_ecu = False
+            if ecu.supports_obd2:
+                for mode, cat in ((0x03, "stored"), (0x07, "pending"), (0x0A, "permanent")):
+                    try:
+                        codes, raw_hex = self._obd.read_dtcs_by_mode(
+                            ecu_id=ecu.id,
+                            bus=ecu.bus,
+                            tx_id=ecu.tx_id,
+                            rx_id=ecu.rx_id,
+                            mode=mode,
+                            extended_addressing=ecu.extended_addressing,
+                        )
+                        found_for_ecu = True
+                        for code in codes:
+                            all_dtcs.append(
+                                {
+                                    "ecu_id": ecu.id,
+                                    "protocol": "obd2",
+                                    "category": cat,
+                                    "code": code,
+                                    "description": lookup_dtc_description(
+                                        code, self._profile.dtc_descriptions
+                                    ),
+                                    "freeze_frame_possible": cat == "stored",
+                                    "raw_hex": raw_hex,
+                                }
+                            )
+                    except (NoVehicleResponseError, UdsNegativeResponseError) as exc:
+                        ecu_notes[f"{ecu.id}_obd_0x{mode:02X}"] = exc.message
+
+            if ecu.supports_uds:
+                try:
+                    records, _raw = self._uds.read_dtcs_by_status_mask(
+                        ecu_id=ecu.id,
+                        bus=ecu.bus,
+                        tx_id=ecu.tx_id,
+                        rx_id=ecu.rx_id,
+                        status_mask=uds_mask,
+                        extended_addressing=ecu.extended_addressing,
+                    )
+                    found_for_ecu = True
+                    for rec in records:
+                        all_dtcs.append(
+                            {
+                                "ecu_id": ecu.id,
+                                "protocol": "uds",
+                                "category": "uds_0x19",
+                                "code": rec.code,
+                                "description": lookup_dtc_description(
+                                    rec.code, self._profile.dtc_descriptions
+                                ),
+                                "failure_type_byte": f"0x{rec.failure_type_byte:02X}",
+                                "failure_type_description": decode_ftb(rec.failure_type_byte),
+                                "status_byte": f"0x{rec.status_byte:02X}",
+                                "status_flags": rec.status_flags,
+                                "freeze_frame_possible": bool(
+                                    rec.status_flags.get("confirmed_dtc")
+                                ),
+                                "raw_hex": rec.raw_hex,
+                            }
+                        )
+                except (NoVehicleResponseError, UdsNegativeResponseError, AdapterDisconnectedError) as exc:
+                    if not found_for_ecu:
+                        ecu_notes[ecu.id] = exc.message
+
+        if deduplicate and all_dtcs:
+            grouped: dict[tuple[str, str], dict[str, object]] = {}
+            for item in all_dtcs:
+                key = (str(item["ecu_id"]), str(item["code"]))
+                source_tag = f"{item['protocol']}:{item['category']}"
+                if key not in grouped:
+                    grouped[key] = {
+                        "ecu_id": item["ecu_id"],
+                        "code": item["code"],
+                        "description": item["description"],
+                        "sources": [source_tag],
+                        "freeze_frame_possible": bool(item.get("freeze_frame_possible", False)),
+                    }
+                    if "failure_type_byte" in item:
+                        grouped[key]["failure_type_byte"] = item["failure_type_byte"]
+                        grouped[key]["failure_type_description"] = item["failure_type_description"]
+                    if "status_byte" in item:
+                        grouped[key]["status_byte"] = item["status_byte"]
+                        grouped[key]["status_flags"] = item["status_flags"]
+                else:
+                    existing = grouped[key]
+                    sources = existing["sources"]
+                    if isinstance(sources, list) and source_tag not in sources:
+                        sources.append(source_tag)
+                    if item.get("freeze_frame_possible"):
+                        existing["freeze_frame_possible"] = True
+                    if "status_byte" in item and "status_byte" not in existing:
+                        existing["status_byte"] = item["status_byte"]
+                        existing["status_flags"] = item["status_flags"]
+                    if "failure_type_byte" in item and "failure_type_byte" not in existing:
+                        existing["failure_type_byte"] = item["failure_type_byte"]
+                        existing["failure_type_description"] = item["failure_type_description"]
+            all_dtcs = list(grouped.values())
+
+        self._audit.log(
+            "read_dtcs",
+            ecu_id=ecu_id or "all",
+            dtc_count=len(all_dtcs),
+            deduplicate=deduplicate,
+        )
+        return {
+            "ecu_scope": ecu_id or "all",
+            "deduplicated": deduplicate,
+            "dtc_count": len(all_dtcs),
+            "dtcs": all_dtcs,
+            "ecu_notes": ecu_notes,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_freeze_frame(self, ecu_id: str = "ecm", frame_number: int = 0) -> dict[str, object]:
+        """Read OBD II Mode 0x02 freeze-frame environmental values."""
+        ecu = self._profile.get_ecu(ecu_id)
+        if not ecu.supports_obd2:
+            return {
+                "ecu_id": ecu.id,
+                "frame_number": frame_number,
+                "available": False,
+                "note": f"ECU '{ecu.id}' unterstützt kein Standard-OBD II Mode 0x02 Freeze-Frame.",
+                "safety": read_only_envelope().model_dump(),
+            }
+
+        trigger_dtc: str | None = None
+        try:
+            dtc_resp = self._obd.read_freeze_frame_pid(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                pid=0x02,
+                frame_number=frame_number,
+                extended_addressing=ecu.extended_addressing,
+            )
+            if len(dtc_resp.data) >= 2:
+                trigger_dtc = decode_dtc_2bytes(dtc_resp.data[0], dtc_resp.data[1])
+        except UdsNegativeResponseError:
+            return {
+                "ecu_id": ecu.id,
+                "frame_number": frame_number,
+                "available": False,
+                "note": "Kein Freeze-Frame im Steuergerät gespeichert.",
+                "safety": read_only_envelope().model_dump(),
+            }
+
+        readings: dict[str, dict[str, object]] = {}
+        sig_by_id = {s.id: s for s in ecu.signals if s.protocol == "obd2"}
+        for sig_id in FREEZE_FRAME_DEFAULT_SIGNALS:
+            sig = sig_by_id.get(sig_id)
+            if sig is None or sig.pid is None:
+                continue
+            try:
+                resp = self._obd.read_freeze_frame_pid(
+                    ecu_id=ecu.id,
+                    bus=ecu.bus,
+                    tx_id=ecu.tx_id,
+                    rx_id=ecu.rx_id,
+                    pid=sig.pid,
+                    frame_number=frame_number,
+                    extended_addressing=ecu.extended_addressing,
+                )
+                readings[sig.id] = {
+                    "name": sig.name,
+                    "value": decode_signal(resp.data, sig.scaling),
+                    "unit": sig.unit,
+                }
+            except ObdError:
+                continue
+
+        self._audit.log(
+            "read_freeze_frame",
+            ecu_id=ecu.id,
+            frame_number=frame_number,
+            trigger_dtc=trigger_dtc,
+        )
+        return {
+            "ecu_id": ecu.id,
+            "frame_number": frame_number,
+            "available": True,
+            "trigger_dtc": trigger_dtc,
+            "trigger_dtc_description": (
+                lookup_dtc_description(trigger_dtc, self._profile.dtc_descriptions)
+                if trigger_dtc
+                else None
+            ),
+            "readings": readings,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_uds_dtc_details(
+        self,
+        *,
+        ecu_id: str,
+        dtc_code: str,
+        failure_type_byte: int = 0x00,
+        record_number: int = 0xFF,
+    ) -> dict[str, object]:
+        """Read UDS 0x19 0x04 (snapshot/freeze frame) and 0x19 0x06 (extended data) for a DTC."""
+        ecu = self._profile.get_ecu(ecu_id)
+        if not ecu.supports_uds:
+            raise ValueError(f"ECU '{ecu.id}' does not support UDS 0x19.")
+        if not self._transport.is_bus_available(ecu.bus):
+            raise AdapterDisconnectedError(f"Bus '{ecu.bus}' is not active on the adapter.")
+
+        dtc_bytes = encode_dtc_3bytes(dtc_code, failure_type_byte)
+        snapshot_data: dict[str, object] = {"available": False}
+        ext_data: dict[str, object] = {"available": False}
+        warnings: list[str] = []
+
+        try:
+            snap_body, snap_raw = self._uds.read_dtc_snapshot_by_number(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                dtc_bytes=dtc_bytes,
+                record_number=record_number,
+                extended_addressing=ecu.extended_addressing,
+            )
+            snapshot_data = {
+                "available": len(snap_body) > 0,
+                "record_bytes_hex": snap_body.hex().upper(),
+                "raw_hex": snap_raw,
+            }
+        except (ObdError, ValueError) as exc:
+            warnings.append(f"UDS 0x19 0x04 (snapshot): {exc}")
+
+        try:
+            ext_body, ext_raw = self._uds.read_dtc_ext_data_by_number(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                dtc_bytes=dtc_bytes,
+                record_number=record_number,
+                extended_addressing=ecu.extended_addressing,
+            )
+            ext_data = {
+                "available": len(ext_body) > 0,
+                "record_bytes_hex": ext_body.hex().upper(),
+                "raw_hex": ext_raw,
+            }
+        except (ObdError, ValueError) as exc:
+            warnings.append(f"UDS 0x19 0x06 (extended data): {exc}")
+
+        self._audit.log(
+            "read_uds_dtc_details",
+            ecu_id=ecu.id,
+            dtc_code=dtc_code.upper(),
+            ftb=f"0x{failure_type_byte & 0xFF:02X}",
+        )
+        return {
+            "ecu_id": ecu.id,
+            "dtc_code": dtc_code.upper(),
+            "dtc_description": lookup_dtc_description(dtc_code, self._profile.dtc_descriptions),
+            "failure_type_byte": f"0x{failure_type_byte & 0xFF:02X}",
+            "failure_type_description": decode_ftb(failure_type_byte),
+            "snapshot_0x19_0x04": snapshot_data,
+            "extended_data_0x19_0x06": ext_data,
+            "warnings": warnings,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_obd_readiness(self, ecu_id: str = "ecm") -> dict[str, object]:
+        """Read OBD II MIL status, readiness monitors (PID 0x01), and clear/MIL counters."""
+        ecu = self._profile.get_ecu(ecu_id)
+        if not ecu.supports_obd2:
+            raise ValueError(f"ECU '{ecu.id}' does not support OBD II Mode 0x01 readiness.")
+        if not self._transport.is_bus_available(ecu.bus):
+            raise AdapterDisconnectedError(f"Bus '{ecu.bus}' is not active on the adapter.")
+
+        pid01 = self._obd.read_pid(
+            ecu_id=ecu.id,
+            bus=ecu.bus,
+            tx_id=ecu.tx_id,
+            rx_id=ecu.rx_id,
+            pid=0x01,
+            extended_addressing=ecu.extended_addressing,
+        )
+        if len(pid01.data) < 4:
+            raise ValueError(f"Unexpected PID 0x01 payload length: {len(pid01.data)}")
+
+        b_a, b_b, b_c, b_d = pid01.data[0], pid01.data[1], pid01.data[2], pid01.data[3]
+        mil_on = bool(b_a & 0x80)
+        dtc_count = b_a & 0x7F
+        is_compression = bool(b_b & 0x08)
+
+        monitors: dict[str, dict[str, bool]] = {
+            "misfire": {"supported": bool(b_b & 0x01), "complete": not bool(b_b & 0x10)},
+            "fuel_system": {"supported": bool(b_b & 0x02), "complete": not bool(b_b & 0x20)},
+            "components": {"supported": bool(b_b & 0x04), "complete": not bool(b_b & 0x40)},
+        }
+        if is_compression:
+            comp_names = [
+                ("nmhc_catalyst", 0),
+                ("nox_scr_monitor", 1),
+                ("boost_pressure", 3),
+                ("exhaust_gas_sensor", 5),
+                ("pm_filter_dpf", 6),
+                ("egr_vvt_system", 7),
+            ]
+            for name, bit in comp_names:
+                monitors[name] = {
+                    "supported": bool(b_c & (1 << bit)),
+                    "complete": not bool(b_d & (1 << bit)),
+                }
+        else:
+            spark_names = [
+                ("catalyst", 0),
+                ("heated_catalyst", 1),
+                ("evaporative_system", 2),
+                ("secondary_air_system", 3),
+                ("oxygen_sensor", 5),
+                ("oxygen_sensor_heater", 6),
+                ("egr_vvt_system", 7),
+            ]
+            for name, bit in spark_names:
+                monitors[name] = {
+                    "supported": bool(b_c & (1 << bit)),
+                    "complete": not bool(b_d & (1 << bit)),
+                }
+
+        counters: dict[str, int | None] = {}
+        for pid, key, byte_len in (
+            (0x21, "distance_with_mil_km", 2),
+            (0x30, "warmups_since_clear", 1),
+            (0x31, "distance_since_clear_km", 2),
+        ):
+            try:
+                resp = self._obd.read_pid(
+                    ecu_id=ecu.id,
+                    bus=ecu.bus,
+                    tx_id=ecu.tx_id,
+                    rx_id=ecu.rx_id,
+                    pid=pid,
+                    extended_addressing=ecu.extended_addressing,
+                )
+                counters[key] = (
+                    int.from_bytes(resp.data[:byte_len], "big")
+                    if len(resp.data) >= byte_len
+                    else None
+                )
+            except ObdError:
+                counters[key] = None
+
+        self._audit.log("read_obd_readiness", ecu_id=ecu.id, mil_on=mil_on, dtc_count=dtc_count)
+        return {
+            "ecu_id": ecu.id,
+            "mil_on": mil_on,
+            "obd_dtc_count": dtc_count,
+            "ignition_type": "compression_diesel" if is_compression else "spark_petrol",
+            "monitors": monitors,
+            "counters": counters,
+            "raw_hex": pid01.raw_hex,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def read_uds_did(self, *, ecu_id: str, did: int | str) -> dict[str, object]:
+        """Read a single UDS 0x22 Data Identifier (Tier-0 read-only) with safe decodings."""
+        ecu = self._profile.get_ecu(ecu_id)
+        if not ecu.supports_uds:
+            raise ValueError(f"ECU '{ecu.id}' does not support UDS 0x22.")
+        if not self._transport.is_bus_available(ecu.bus):
+            raise AdapterDisconnectedError(f"Bus '{ecu.bus}' is not active on the adapter.")
+
+        did_int = int(did, 0) if isinstance(did, str) else int(did)
+        if did_int < 0x0000 or did_int > 0xFFFF:
+            raise ValueError(f"DID must be in 0x0000..0xFFFF (got {did!r}).")
+
+        resp = self._uds.read_did(
+            ecu_id=ecu.id,
+            bus=ecu.bus,
+            tx_id=ecu.tx_id,
+            rx_id=ecu.rx_id,
+            did=did_int,
+            extended_addressing=ecu.extended_addressing,
+        )
+        data = resp.data
+        printable = bytes(b for b in data if 32 <= b <= 126).decode("ascii", errors="ignore").strip()
+        decoded_hints: dict[str, object] = {}
+        if len(data) == 1:
+            decoded_hints["uint8"] = data[0]
+            decoded_hints["int8"] = int.from_bytes(data, "big", signed=True)
+        elif len(data) == 2:
+            decoded_hints["uint16_be"] = int.from_bytes(data, "big", signed=False)
+            decoded_hints["uint16_le"] = int.from_bytes(data, "little", signed=False)
+            decoded_hints["int16_be"] = int.from_bytes(data, "big", signed=True)
+            decoded_hints["int16_le"] = int.from_bytes(data, "little", signed=True)
+        elif len(data) == 4:
+            decoded_hints["uint32_be"] = int.from_bytes(data, "big", signed=False)
+            decoded_hints["uint32_le"] = int.from_bytes(data, "little", signed=False)
+
+        self._audit.log("read_uds_did", ecu_id=ecu.id, did=f"0x{did_int:04X}", length=len(data))
+        return {
+            "ecu_id": ecu.id,
+            "did": f"0x{did_int:04X}",
+            "byte_length": len(data),
+            "data_hex": data.hex().upper(),
+            "ascii_preview": printable or None,
+            "decoded_hints": decoded_hints,
+            "latency_ms": resp.latency_ms,
+            "raw_hex": resp.raw_hex,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def list_available_signals(
+        self,
+        ecu_id: str | None = None,
+        *,
+        probe_live_obd_pids: bool = False,
+    ) -> dict[str, object]:
+        """List signals available in the vehicle profile (optionally filtered by live ECU support)."""
+        targets = (
+            [self._profile.get_ecu(ecu_id)]
+            if ecu_id is not None
+            else list(self._profile.ecus.values())
+        )
+        result_by_ecu: dict[str, list[dict[str, object]]] = {}
+        for ecu in targets:
+            live_pids: set[int] | None = None
+            if probe_live_obd_pids and ecu.supports_obd2 and self._transport.is_bus_available(ecu.bus):
+                live_pids = set(
+                    self._obd.read_supported_pids(
+                        ecu_id=ecu.id,
+                        bus=ecu.bus,
+                        tx_id=ecu.tx_id,
+                        rx_id=ecu.rx_id,
+                        extended_addressing=ecu.extended_addressing,
+                    )
+                )
+
+            entries: list[dict[str, object]] = []
+            for sig in ecu.signals:
+                live_supported: bool | None = None
+                if live_pids is not None and sig.protocol == "obd2" and sig.pid is not None:
+                    live_supported = sig.pid in live_pids
+                entries.append(
+                    {
+                        "id": sig.id,
+                        "name": sig.name,
+                        "description": sig.description,
+                        "protocol": sig.protocol,
+                        "identifier": (
+                            f"PID 0x{sig.pid:02X}" if sig.pid is not None else f"DID 0x{sig.did:04X}"
+                        ),
+                        "unit": sig.unit,
+                        "category": sig.category,
+                        "verified": sig.verified,
+                        "source": sig.source,
+                        "live_supported": live_supported,
+                    }
+                )
+            result_by_ecu[ecu.id] = entries
+
+        return {
+            "vehicle": self._profile.name,
+            "probe_live_obd_pids": probe_live_obd_pids,
+            "signals_by_ecu": result_by_ecu,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def _resolve_signals(self, ecu: EcuDefinition, signal_ids: list[str]) -> list[SignalDefinition]:
+        if not signal_ids:
+            raise ValueError("Mindestens eine Signal-ID muss angegeben werden.")
+        if len(signal_ids) > HARD_MAX_SIGNALS:
+            raise ValueError(
+                f"Maximal {HARD_MAX_SIGNALS} Signale pro Abfrage erlaubt (angefordert: {len(signal_ids)})."
+            )
+        return [self._profile.get_signal(ecu.id, sid) for sid in signal_ids]
+
+    def read_snapshot(self, ecu_id: str, signal_ids: list[str]) -> dict[str, object]:
+        """Single-shot live read of one or more signals (e.g. coolant temp, RPM, rail pressure)."""
+        ecu = self._profile.get_ecu(ecu_id)
+        signals = self._resolve_signals(ecu, signal_ids)
+        values, max_lat_ms, _busy, warnings = self._recorder.read_single_sample(
+            ecu=ecu,
+            signals=signals,
+            uses_multi_did_batching=ecu.supports_multi_did and ecu.max_dids_per_request > 1,
+        )
+        readings = {
+            sig.id: {
+                "name": sig.name,
+                "value": values.get(sig.id),
+                "unit": sig.unit,
+                "verified": sig.verified,
+            }
+            for sig in signals
+        }
+        self._audit.log("read_snapshot", ecu_id=ecu.id, signals=signal_ids, latency_ms=max_lat_ms)
+        return {
+            "ecu_id": ecu.id,
+            "timestamp_utc": datetime.now(tz=UTC).isoformat(),
+            "max_latency_ms": max_lat_ms,
+            "readings": readings,
+            "warnings": warnings,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def record_signals(
+        self,
+        *,
+        ecu_id: str,
+        signal_ids: list[str],
+        duration_sec: float = 15.0,
+        hz: float = 5.0,
+    ) -> dict[str, object]:
+        """Record time-correlated signals with hardcoded bus limits and return compact summary."""
+        ecu = self._profile.get_ecu(ecu_id)
+        bus = self._profile.get_bus(ecu.bus)
+        signals = self._resolve_signals(ecu, signal_ids)
+        result = self._recorder.record(
+            ecu=ecu,
+            bus=bus,
+            signals=signals,
+            duration_sec=duration_sec,
+            hz=hz,
+        )
+        return {
+            **result,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def query_recording(
+        self,
+        *,
+        recording_id: str,
+        start_sec: float = 0.0,
+        end_sec: float | None = None,
+        signal_ids: list[str] | None = None,
+        max_points: int = 200,
+    ) -> dict[str, object]:
+        """Zoom into a specific time window of a stored recording."""
+        result = self._recorder.query(
+            recording_id=recording_id,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            signal_ids=signal_ids,
+            max_points=max_points,
+        )
+        return {
+            **result,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def get_active_diagnostic_sessions(self) -> dict[str, object]:
+        """Report currently active Tier-1 diagnostic sessions (always empty in Milestone 1)."""
+        return {
+            "active_sessions": [],
+            "note": (
+                "Milestone 1 runs in read-only mode (plus optional opt-in `clear_dtcs`). "
+                "Active actuator tests with hardware watchdog are planned for Milestone 2."
+            ),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    # --- Persistent Local Vehicle Context ---
+
+    def get_vehicle_context(self) -> dict[str, object]:
+        """Return the saved local vehicle context and any missing core fields."""
+        ctx = self._vehicle_context.load()
+        missing = ctx.missing_core_fields()
+        return {
+            "context_file": str(self._vehicle_context.path),
+            "configured": len(missing) == 0,
+            "missing_fields": missing,
+            "vehicle_context": ctx.model_dump(),
+            "loaded_profile": {
+                "id": self._profile.id,
+                "name": self._profile.name,
+                "make": self._profile.make,
+                "model": self._profile.model,
+                "year": self._profile.year,
+                "engine_code": self._profile.engine_code,
+            },
+            "assistant_hint": (
+                "Ask the user for any missing vehicle details (especially model year, engine, "
+                "and transmission) before diagnosing, deduce exact platform/engine specifics "
+                "where applicable, and save them via `update_vehicle_context`."
+                if missing
+                else "Vehicle context is complete; use these confirmed details when interpreting data."
+            ),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def list_vehicle_profiles(self) -> dict[str, object]:
+        """List all available vehicle YAML profiles with full metadata for semantic LLM matching.
+
+        Intentionally avoids brittle regex matching so the assistant can reason about model
+        aliases (e.g. 'V70 III' vs 'V70 P3') and model-year/facelift differences (e.g. DIM).
+        """
+        vehicles_dir = self._project_root / "profiles" / "vehicles"
+        profiles_list: list[dict[str, object]] = []
+        load_errors: list[dict[str, str]] = []
+
+        if vehicles_dir.is_dir():
+            for yaml_path in sorted(vehicles_dir.glob("*.yaml")):
+                try:
+                    loaded = load_vehicle_profile(yaml_path)
+                except ProfileValidationError as exc:
+                    load_errors.append({"file": str(yaml_path.name), "error": exc.message})
+                    continue
+
+                rel_path = str(yaml_path.relative_to(self._project_root))
+                profiles_list.append(
+                    {
+                        "id": loaded.id,
+                        "name": loaded.name,
+                        "make": loaded.make,
+                        "model": loaded.model,
+                        "year": loaded.year,
+                        "engine_code": loaded.engine_code,
+                        "platform_id": loaded.platform_id,
+                        "platform_name": loaded.platform_name,
+                        "ecu_ids": sorted(loaded.ecus.keys()),
+                        "verified_ecus": sorted(
+                            e.id for e in loaded.ecus.values() if e.verified
+                        ),
+                        "notes": loaded.notes,
+                        "profile_path": rel_path,
+                        "is_currently_loaded": loaded.id == self._profile.id,
+                    }
+                )
+
+        ctx = self._vehicle_context.load()
+        return {
+            "currently_loaded_profile_id": self._profile.id,
+            "available_profiles": profiles_list,
+            "load_errors": load_errors,
+            "vehicle_context": ctx.model_dump(),
+            "assistant_hint": (
+                "Compare `vehicle_context` (make, model, model_year, platform, engine_code) "
+                "semantically against `available_profiles`. Watch for generation aliases "
+                "(e.g. V70 III == V70 P3) and facelift/year differences (e.g. cluster/DIM "
+                "revisions). If no profile matches cleanly, rely on generic OBD II PIDs and "
+                "record confirmed ECUs or signal encoding quirks in `update_vehicle_context`."
+            ),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def update_vehicle_context(
+        self,
+        *,
+        make: str | None = None,
+        model: str | None = None,
+        model_year: int | None = None,
+        platform: str | None = None,
+        engine_code: str | None = None,
+        transmission: str | None = None,
+        fuel_type: str | None = None,
+        add_note: str | None = None,
+        signal_notes: dict[str, dict[str, object]] | None = None,
+    ) -> dict[str, object]:
+        """Persist lean car-specific facts and signal encoding notes locally."""
+        updated = self._vehicle_context.update(
+            make=make,
+            model=model,
+            model_year=model_year,
+            platform=platform,
+            engine_code=engine_code,
+            transmission=transmission,
+            fuel_type=fuel_type,
+            add_note=add_note,
+            signal_notes=signal_notes,
+        )
+        self._audit.log(
+            "update_vehicle_context",
+            make=updated.make,
+            model=updated.model,
+            model_year=updated.model_year,
+            platform=updated.platform,
+            engine_code=updated.engine_code,
+            signal_note_count=len(updated.signal_notes),
+        )
+        return {
+            "status": "saved",
+            "context_file": str(self._vehicle_context.path),
+            "missing_fields": updated.missing_core_fields(),
+            "vehicle_context": updated.model_dump(),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    # --- Opt-In Tier-1 DTC Clearing (Two-Step Confirmed + Automatic Backup) ---
+
+    def prepare_clear_dtcs(self, ecu_id: str = "ecm") -> dict[str, object]:
+        """Step 1 of opt-in DTC clearing: verify policy, preview DTCs, issue confirmation token."""
+        if not self._firewall.allow_clear_dtcs:
+            raise SafetyBlockedError(
+                "Fehlerspeicher-Löschen ist deaktiviert. Setze `safety.allow_clear_dtcs: true` "
+                "in deiner lokalen `config/server.yaml`, um diese Funktion freizuschalten.",
+                reason="clear_dtcs_disabled_by_config",
+            )
+        ecu = self._profile.get_ecu(ecu_id)
+        preview = self.read_dtcs(ecu.id)
+        token = self._confirmation.issue(
+            action_type="clear_dtcs",
+            scope=ecu.id,
+            metadata={"dtc_count": preview["dtc_count"]},
+        )
+        self._audit.log(
+            "prepare_clear_dtcs",
+            ecu_id=ecu.id,
+            dtc_count=preview["dtc_count"],
+            expires_in_sec=token.expires_in_sec,
+        )
+        return {
+            "status": "prepared",
+            "action": "clear_dtcs",
+            "ecu_id": ecu.id,
+            "current_dtc_count": preview["dtc_count"],
+            "current_dtcs": preview["dtcs"],
+            "confirmation_token": token.token,
+            "expires_in_sec": token.expires_in_sec,
+            "safety": clear_dtcs_warning_envelope(phase="prepare").model_dump(),
+        }
+
+    def clear_dtcs(self, *, ecu_id: str, confirmation_token: str) -> dict[str, object]:
+        """Step 2 of opt-in DTC clearing: validate token, backup DTCs + freeze frame, then clear."""
+        if not self._firewall.allow_clear_dtcs:
+            raise SafetyBlockedError(
+                "Fehlerspeicher-Löschen ist in `config/server.yaml` deaktiviert.",
+                reason="clear_dtcs_disabled_by_config",
+            )
+        ecu = self._profile.get_ecu(ecu_id)
+        self._confirmation.verify_and_consume(
+            confirmation_token,
+            expected_action_type="clear_dtcs",
+            expected_scope=ecu.id,
+        )
+
+        # Mandatory pre-clear backup of all current DTCs and freeze frames
+        dtcs_snapshot = self.read_dtcs(ecu.id)
+        freeze_snapshot = self.read_freeze_frame(ecu.id) if ecu.supports_obd2 else None
+        ts_slug = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
+        backup_path = self._backups_dir / f"dtc_backup_{ecu.id}_{ts_slug}.json"
+        backup_payload = {
+            "created_at": datetime.now(tz=UTC).isoformat(),
+            "vehicle": self._profile.id,
+            "ecu_id": ecu.id,
+            "dtcs": dtcs_snapshot,
+            "freeze_frame": freeze_snapshot,
+        }
+        backup_path.write_text(
+            json.dumps(backup_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
+        cleared_via: list[str] = []
+        raw_responses: dict[str, str] = {}
+        if ecu.supports_obd2:
+            raw_responses["obd2_0x04"] = self._obd.clear_dtcs(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                clear_authorized=True,
+                extended_addressing=ecu.extended_addressing,
+            )
+            cleared_via.append("OBD II Mode 0x04")
+        if ecu.supports_uds:
+            raw_responses["uds_0x14"] = self._uds.clear_dtcs(
+                ecu_id=ecu.id,
+                bus=ecu.bus,
+                tx_id=ecu.tx_id,
+                rx_id=ecu.rx_id,
+                clear_authorized=True,
+                extended_addressing=ecu.extended_addressing,
+            )
+            cleared_via.append("UDS 0x14")
+
+        self._audit.log(
+            "clear_dtcs_executed",
+            ecu_id=ecu.id,
+            backup_file=str(backup_path),
+            cleared_via=cleared_via,
+        )
+        return {
+            "status": "cleared",
+            "ecu_id": ecu.id,
+            "cleared_via": cleared_via,
+            "backup_file": str(backup_path),
+            "previous_dtc_count": dtcs_snapshot["dtc_count"],
+            "raw_responses": raw_responses,
+            "safety": clear_dtcs_warning_envelope(phase="executed").model_dump(),
+        }

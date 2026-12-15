@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local AI / agent instructions & internal QA simulator (not published to GitHub)
+.ai/
+src/obd_mcp/transport/mock.py
+
+# Environment & secrets
+.env
+.env.*
+*.key
+*.pem
+
+# Local runtime config, personal logs, recordings & backups
+config/server.yaml
+config/vehicle_context.yaml
+config/*.local.yaml
+logs/
+recordings/
+backups/
+*.jsonl
+*.log
+
+# OS / IDE
+.DS_Store
+.vscode/
+*.swp
+*~

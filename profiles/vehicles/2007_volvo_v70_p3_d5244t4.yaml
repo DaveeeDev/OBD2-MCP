@@ -1,0 +1,16 @@
+id: 2007_volvo_v70_p3_d5244t4
+name: 2007 Volvo V70 P3 D5244T4 (2.4 D5)
+make: Volvo
+model: V70 (P3 / III)
+year: 2007
+engine_code: D5244T4
+notes: Created from live HS-CAN discovery via MCP server on 2026-12-15.
+base_obd2: base/obd2_generic.yaml
+platform: platforms/volvo_p3/platform.yaml
+ecus:
+  - platforms/volvo_p3/ecm.yaml
+  - platforms/volvo_p3/cem.yaml
+  - platforms/volvo_p3/pbm.yaml
+  - platforms/volvo_p3/bcm.yaml
+  - platforms/volvo_p3/ecu_797.yaml
+dtc_overrides: []

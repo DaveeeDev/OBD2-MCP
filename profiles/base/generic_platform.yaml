@@ -1,0 +1,14 @@
+id: generic_obd2
+name: "Generic SAE J1979 OBD II Platform"
+description: >-
+  Standard single-bus HS-CAN (500 kbps, OBD II pins 6/14) topology supported by virtually
+  all OBD II compliant vehicles since ~2008.
+gateway_ecu: null
+buses:
+  - id: hs_can
+    name: "High-Speed CAN (Standard OBD II)"
+    baudrate: 500000
+    obd_pins: [6, 14]
+    j2534_protocol: ISO15765
+    max_requests_per_sec: 20.0
+    notes: "Standard OBD II pins 6/14."

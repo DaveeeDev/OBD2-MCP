@@ -1,0 +1,73 @@
+# Project Plan (`PLAN.md`)
+
+Development roadmap, current status, and hardware verification checklist for `OBD2-MCP`.
+
+---
+
+## Phase 0 — Foundation & Safety Architecture (Done)
+
+- [x] Python 3.11+ package layout (`FastMCP`, `pydantic` v2, `ruff`, `mypy --strict`, `pytest`)
+- [x] Hardcoded default-deny protocol firewall (`src/obd_mcp/safety/firewall.py`) permanently blocking coding, writing, flashing, `SecurityAccess`, `ECUReset`, `ProgrammingSession`, and unknown service IDs
+- [x] Single-use TTL confirmation token gate and mandatory `safety` warning envelope
+- [x] Declarative YAML vehicle profile engine (`base/` -> `platforms/` -> `vehicles/`) with Pydantic validation and code-free `ScalingSpec` decoding
+- [x] Layered transport abstraction (`TransportAdapter`): native Linux J2534 (`.so`), Windows 32-bit J2534 DLL bridge (Wine `wine_stdio` & VM `tcp`), and Linux SocketCAN (`AF_CAN` + software ISO-TP)
+- [x] JSONL audit logging (`logs/audit.jsonl`) and strict gitignore separation for personal data (`config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, `backups/`)
+
+---
+
+## Phase 1 — Read-Only OBD II / UDS MVP & Auto-Discovery (Done)
+
+- [x] Adapter & USB diagnostics (`get_connection_status`, `obd-bench-check`, sysfs `18e1:*` & `/dev/ttyACM*` probe, automatic connection retry)
+- [x] ECU listing, live reachability probing, and identification (`list_ecus`, `read_ecu_info`, live supported OBD II PID discovery)
+- [x] Fault memory reading (`read_dtcs` with OBD II `0x03`/`0x07`/`0x0A` + UDS `0x19 0x02`, status mask `0x2F` filtering non-fault `0x40`/`0x50` entries, optional `deduplicate=True`)
+- [x] Built-in SAE J2012 DTC fallback table and ISO 14229-1 Annex D Failure Type Byte (FTB) decoder (`src/obd_mcp/protocol/dtc_standard.py`)
+- [x] Freeze frames & UDS DTC details (`read_freeze_frame` Mode `0x02`, `read_uds_dtc_details` UDS `0x19 0x04` snapshots & `0x19 0x06` extended data)
+- [x] OBD II readiness monitors, MIL status & clear counters (`read_obd_readiness`, PIDs `0x01`, `0x21`, `0x30`, `0x31`, `0x45`, `0x46`, `0x4C`)
+- [x] Live snapshots & bus-safe time-series recording (`read_snapshot`, `record_signals` with hardcoded caps 10 Hz HS-CAN / 5 Hz MS-CAN, 120 s, 12 signals, token bucket, auto-backoff; `query_recording` time-window slicing)
+- [x] Read-only UDS DID inspection (`read_uds_did` via Service `0x22` with ASCII and endianness hints)
+- [x] Safe ECU auto-discovery (`discover_ecus` with J2534 hardware filter eviction, multi-`rx_offsets`, and optional 29-bit CAN support)
+- [x] Platform-aware profile export & live hot-reload (`save_discovered_profile`, `switch_vehicle_profile`, `list_vehicle_profiles`)
+- [x] Persistent lean vehicle context (`get_vehicle_context`, `update_vehicle_context`) and guided MCP start prompt (`start_diagnosis`)
+- [x] Opt-in two-step DTC clearing (`prepare_clear_dtcs` -> `clear_dtcs`) with automatic DTC + freeze-frame backup (disabled by default)
+
+---
+
+## Phase 2 — Hardware & Boundary Verification (In Progress)
+
+Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, MongoosePro JLR `18e1:0104`, HS-CAN 500 kbps):
+
+### Verified on Hardware
+- [x] `get_connection_status` (USB detection, `VBatt` readout, HS-CAN active, clean HS-CAN-only degradation when MS-CAN unsupported)
+- [x] `discover_ecus(bus="hs_can")` (full 11-bit scan with J2534 hardware filter eviction)
+- [x] `read_ecu_info` (UDS identification DIDs + supported OBD II PID discovery)
+- [x] `read_dtcs` & `read_freeze_frame` (OBD II + UDS `0x19 0x02` with `0x2F` status mask)
+- [x] `read_snapshot`, `record_signals` (65 s, 8 signals, 130 samples, automatic bus-budget clamping `5 Hz -> 2.01 Hz`, 0 backoff events), and `query_recording`
+- [x] `save_discovered_profile` (platform-aware profile generation under `profiles/platforms/` and `profiles/vehicles/`)
+
+### Remaining Verification
+- [ ] **Recording hard limits & auto-backoff on hardware:** Sustained 10 Hz polling (1–2 signals), max duration (`120 s`), max signal count (`12`), and live NRC `0x21` / latency backoff behavior
+- [ ] **Remaining read-only tools on hardware:** `read_uds_dtc_details` (`0x19 0x04` / `0x19 0x06`), `read_obd_readiness`, `read_uds_did` (`0x22`), `read_dtcs(deduplicate=True)`, `switch_vehicle_profile`
+- [ ] **Configuration & transport backends:**
+  - [ ] `j2534_dll_bridge` (`mode: "wine_stdio"` and `mode: "tcp"` via Windows VM) — including MS-CAN (pins 3/11, 125 kbps)
+  - [ ] `socketcan` (`can0` via `mongoose-socketcan`)
+  - [ ] `safety.allow_clear_dtcs: true` two-step opt-in backup + clear flow
+  - [ ] `--transport http` (streamable HTTP mode) and `OBD_TRANSPORT_BACKEND` / `OBD_VEHICLE_PROFILE` env overrides
+- [ ] **Extended discovery modes:** `discover_ecus` with 29-bit CAN (`extended_addressing=True`) and alternative `rx_offsets`
+
+---
+
+## Phase 3 — Tier-1 Active Diagnostic / Actuator Tests (Planned)
+
+- [ ] Profile-whitelisted actuator & routine definitions (`0x2F InputOutputControlByIdentifier`, `0x31 RoutineControl`) requiring `verified: true`
+- [ ] `ActiveTestRegistry` tracking two-phase activate/deactivate sessions (max 1 active test per ECU)
+- [ ] Mandatory live precondition checks before execution (RPM, vehicle speed = 0, minimum `VBatt`)
+- [ ] Server-side hardware watchdog timeout enforcing automatic `ReturnControlToECU` / `StopRoutine` + return to Default Session (`0x10 0x01`)
+- [ ] `list_diagnostic_actions`, `prepare_diagnostic_action`, `execute_diagnostic_action`, `stop_diagnostic_action`, and `emergency_stop_all` MCP tools
+
+---
+
+## Phase 4 — Upstream Driver & Community Profiles (Planned)
+
+- [ ] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`ISO15765_PS = 0x8005` + `J1962_PINS = 0x030B`) for native Linux MS-CAN support
+- [ ] Verify MS-CAN modules once native or bridged MS-CAN is active
+- [ ] Add community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
