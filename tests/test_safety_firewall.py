@@ -38,14 +38,42 @@ def test_programming_session_always_blocked(allow_clear: bool) -> None:
 
 
 def test_default_deny_for_every_unknown_uds_service() -> None:
-    """Strict allowlist: every byte 0x00..0xFF outside {0x10, 0x14, 0x19, 0x22, 0x3E} is blocked."""
+    """Strict allowlist: every byte 0x00..0xFF outside {0x10, 0x14, 0x19, 0x22, 0x2F, 0x31, 0x3E} is blocked."""
     fw = SafetyFirewall(allow_clear_dtcs=True)
-    allowed_sids = {0x10, 0x14, 0x19, 0x22, 0x3E}
+    allowed_sids = {0x10, 0x14, 0x19, 0x22, 0x2F, 0x31, 0x3E}
     for sid in range(0x100):
         if sid in allowed_sids:
             continue
         with pytest.raises(SafetyBlockedError):
-            fw.validate_uds_request(bytes([sid, 0x01, 0x02]), target="ecm")
+            fw.validate_uds_request(bytes([sid, 0x01, 0x02, 0x03]), target="ecm")
+
+
+def test_tier1_io_control_and_routine_control_gating() -> None:
+    """0x2F ShortTermAdjustment & 0x31 StartRoutine require tier1_authorized=True; cleanup always allowed."""
+    fw = SafetyFirewall(allow_clear_dtcs=False)
+
+    # Blocked without tier1_authorized
+    with pytest.raises(SafetyBlockedError):
+        fw.validate_uds_request(bytes([0x2F, 0x12, 0x34, 0x03, 0x50]), target="ecm")
+    with pytest.raises(SafetyBlockedError):
+        fw.validate_uds_request(bytes([0x31, 0x01, 0x12, 0x34]), target="ecm")
+    # Disallowed 0x2F control param (0x02 FreezeCurrentState) always blocked
+    with pytest.raises(SafetyBlockedError):
+        fw.validate_uds_request(
+            bytes([0x2F, 0x12, 0x34, 0x02]), target="ecm", tier1_authorized=True
+        )
+
+    # Allowed WITH tier1_authorized=True
+    assert fw.validate_uds_request(
+        bytes([0x2F, 0x12, 0x34, 0x03, 0x50]), target="ecm", tier1_authorized=True
+    ).allowed
+    assert fw.validate_uds_request(
+        bytes([0x31, 0x01, 0x12, 0x34]), target="ecm", tier1_authorized=True
+    ).allowed
+
+    # Safe cleanup (ReturnControlToECU 0x00 / StopRoutine 0x02) ALWAYS allowed without authorization
+    assert fw.validate_uds_request(bytes([0x2F, 0x12, 0x34, 0x00]), target="ecm").allowed
+    assert fw.validate_uds_request(bytes([0x31, 0x02, 0x12, 0x34]), target="ecm").allowed
 
 
 def test_obd_modes_allowlist_and_clear_dtcs_gate() -> None:

@@ -59,7 +59,7 @@ find build -name "*.so"
 transport:
   backend: "j2534_native"
   j2534_native:
-    library_path: "/home/<user>/src/mongoose-linux-driver/build/libj2534_mongoose.so"
+    library_path: "/home/<user>/src/mongoose-linux-driver/build/libmongoose_j2534.so"
     serial_device: "/dev/ttyACM0"
     device_name: null
     enable_ms_can: true

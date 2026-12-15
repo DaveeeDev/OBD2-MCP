@@ -1,6 +1,6 @@
 """Native Linux SAE J2534 transport via ctypes (.so shared library).
 
-Designed for native Linux J2534 drivers such as `libj2534_mongoose.so`
+Designed for native Linux J2534 drivers such as `libmongoose_j2534.so`
 (e.g. from `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver`) talking to `/dev/ttyACM0`.
 """
 

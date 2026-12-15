@@ -1,9 +1,10 @@
 # OBD2-MCP
 
-An MCP server that lets your AI assistant safely read fault codes, freeze frames, and live sensor data from your car over OBD II and UDS.
+A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that lets your AI assistant safely read fault codes, freeze frames, readiness monitors, and live sensor data from your car over OBD II and UDS.
 
 - **Read-only by default:** Coding, writing, flashing, and security unlocks are permanently blocked.
 - **Safe live recording:** Multi-signal logging is rate-limited and auto-throttled so it cannot flood your car's CAN bus.
+- **Controlled diagnostic tests:** Whitelisted (`verified: true`) ECU actuator and routine tests (`0x2F` / `0x31`) require live precondition checks (stationary, battery voltage, engine state), explicit confirmation, and a server-side watchdog auto-stop.
 - **Optional fault clearing:** Disabled by default. Can be enabled in your local config with mandatory confirmation and automatic fault backup.
 
 ## Requirements
@@ -53,9 +54,11 @@ Add the server to your MCP client config (VS Code, Antigravity, Claude Desktop, 
    - If this is your first session, the assistant asks for make, model, model year, engine, and transmission, then saves them in `config/vehicle_context.yaml`.
    - If no matching vehicle profile exists yet, it offers to scan your car's modules (`discover_ecus`) and save a profile under `profiles/platforms/<make_platform>/` and `profiles/vehicles/<profile>.yaml` (`save_discovered_profile`).
 3. **Run diagnostics:** Once connected, ask naturally in chat, for example:
-   - *"Read all fault codes and freeze frames."*
+   - *"Read all fault codes, freeze frames, and emissions readiness monitors."*
    - *"Show available live signals and read coolant temperature, RPM, and battery voltage."*
    - *"Record RPM, vehicle speed, rail pressure, and EGR error for 30 seconds while I brake from 50 km/h, then inspect the stall window."*
+   - *"Scan UDS DIDs in section `0xF180..0xF1FF` and add verified signals to the ECU profile."*
+   - *"List available actuator tests for this vehicle and run a verified test safely."*
 
 > **Safety note:** Never look at or operate your laptop while driving. Use a passenger or start a timed recording while stationary before driving.
 

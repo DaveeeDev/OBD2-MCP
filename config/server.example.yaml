@@ -17,14 +17,14 @@ vehicle:
 
 transport:
   # Available hardware backends (overrideable via OBD_TRANSPORT_BACKEND):
-  #   - "j2534_native"      : Native Linux J2534 driver (.so via ctypes, e.g. libj2534_mongoose.so)
+  #   - "j2534_native"      : Native Linux J2534 driver (.so via ctypes, e.g. libmongoose_j2534.so)
   #   - "j2534_dll_bridge"  : Windows 32-bit J2534 DLL via Wine or Windows VM TCP bridge
   #   - "socketcan"         : Linux SocketCAN interface (e.g. can0 via mongoose-socketcan)
   backend: "j2534_native"
 
   # Options for `j2534_native` (native Linux shared library .so)
   j2534_native:
-    library_path: "/usr/local/lib/libj2534_mongoose.so"
+    library_path: "/usr/local/lib/libmongoose_j2534.so"
     serial_device: "/dev/ttyACM0"
     device_name: null
     # Attempt MS-CAN (pins 3/11, 125 kbps) on connect; cleanly degrades to HS-CAN-only if unsupported

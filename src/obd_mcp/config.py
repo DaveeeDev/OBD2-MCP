@@ -39,7 +39,7 @@ class MockTransportConfig(BaseModel):
 class J2534NativeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    library_path: str = "/usr/local/lib/libj2534_mongoose.so"
+    library_path: str = "/usr/local/lib/libmongoose_j2534.so"
     serial_device: str | None = "/dev/ttyACM0"
     device_name: str | None = None
     enable_ms_can: bool = True

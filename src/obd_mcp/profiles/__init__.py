@@ -4,7 +4,9 @@ from obd_mcp.profiles.loader import load_vehicle_profile
 from obd_mcp.profiles.scaling import decode_signal
 from obd_mcp.profiles.schema import (
     BusDefinition,
+    DiagnosticActionDefinition,
     EcuDefinition,
+    PreconditionSpec,
     ScalingSpec,
     SignalDefinition,
     VehicleProfile,
@@ -12,7 +14,9 @@ from obd_mcp.profiles.schema import (
 
 __all__ = [
     "BusDefinition",
+    "DiagnosticActionDefinition",
     "EcuDefinition",
+    "PreconditionSpec",
     "ScalingSpec",
     "SignalDefinition",
     "VehicleProfile",

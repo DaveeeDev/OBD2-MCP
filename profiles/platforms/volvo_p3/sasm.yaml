@@ -1,0 +1,30 @@
+id: sasm
+name: Steering Angle Sensor Module (SASM)
+role: Steering wheel angle & rotation speed sensor (DSTC / ESC)
+bus: hs_can
+tx_id: 0x797
+rx_id: 0x79F
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids: [0xF188, 0xF191]
+verified: true
+source: Auto-discovered live on Volvo P3
+notes: HW 6G9N-14C308-CF, SW 6G9N-14C309-AD
+signals:
+  - id: software_number
+    name: Software Number
+    did: 0xF188
+    category: identification
+    scaling: { kind: ascii, byte_length: 14 }
+    verified: true
+    source: ISO 14229-1 (live verified on P3)
+  - id: hardware_number
+    name: Hardware Number
+    did: 0xF191
+    category: identification
+    scaling: { kind: ascii, byte_length: 14 }
+    verified: true
+    source: ISO 14229-1 (live verified on P3)

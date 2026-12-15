@@ -17,6 +17,7 @@ from obd_mcp.config import load_server_config, resolve_project_path
 from obd_mcp.core.diagnostics import DiagnosticService
 from obd_mcp.errors import ObdError
 from obd_mcp.profiles.loader import load_vehicle_profile
+from obd_mcp.profiles.schema import ScalingKind
 from obd_mcp.safety.envelope import read_only_envelope
 from obd_mcp.transport.factory import create_transport
 
@@ -30,6 +31,12 @@ PREPARE_WARNED_ANNOTATIONS = ToolAnnotations(
     read_only_hint=True,
     destructive_hint=False,
     idempotent_hint=False,
+    open_world_hint=False,
+)
+CLEANUP_ANNOTATIONS = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
     open_world_hint=False,
 )
 DESTRUCTIVE_WARNED_ANNOTATIONS = ToolAnnotations(
@@ -292,6 +299,105 @@ def create_mcp_server(service: DiagnosticService) -> FastMCP:
     @mcp.tool(
         annotations=READ_ONLY_ANNOTATIONS,
         description=(
+            "Safely scan a bounded section of UDS 0x22 DIDs (at most 256 DIDs per call, e.g. "
+            "did_start='0xF180', did_end='0xF1FF' or '0x1000'..'0x10FF') within the bus token "
+            "bucket (20 req/s HS-CAN, 8 req/s MS-CAN). Returns responding DIDs with hex, ASCII, "
+            "and integer decoding hints."
+        ),
+    )
+    def discover_uds_dids(
+        ecu_id: str,
+        did_start: str,
+        did_end: str,
+        timeout_ms: int = 150,
+    ) -> dict[str, object]:
+        return _run_safe(
+            lambda: service.discover_uds_dids(
+                ecu_id=ecu_id,
+                did_start=did_start,
+                did_end=did_end,
+                timeout_ms=timeout_ms,
+            )
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+        description=(
+            "Add or update a read-only UDS 0x22 signal directly in the active ECU's platform YAML "
+            "file (in compact format, omitting redundant defaults) and hot-reload the profile so "
+            "`read_snapshot` and `record_signals` can use it immediately. Refuses edits to "
+            "`profiles/base/`."
+        ),
+    )
+    def add_ecu_signal(
+        ecu_id: str,
+        signal_id: str,
+        name: str,
+        did: str,
+        scaling_kind: ScalingKind = "linear",
+        byte_length: int = 1,
+        byte_offset: int = 0,
+        endian: str = "big",
+        scale: float = 1.0,
+        offset: float = 0.0,
+        bit_mask: int | None = None,
+        bit_shift: int = 0,
+        enum_values: dict[int, str] | None = None,
+        decimals: int = 2,
+        unit: str = "",
+        category: str = "general",
+        description: str = "",
+        verified: bool = False,
+        source: str = "live_uds_discovery",
+    ) -> dict[str, object]:
+        return _run_safe(
+            lambda: service.add_ecu_signal(
+                ecu_id=ecu_id,
+                signal_id=signal_id,
+                name=name,
+                did=did,
+                scaling_kind=scaling_kind,
+                byte_length=byte_length,
+                byte_offset=byte_offset,
+                endian=endian,
+                scale=scale,
+                offset=offset,
+                bit_mask=bit_mask,
+                bit_shift=bit_shift,
+                enum_values=enum_values,
+                decimals=decimals,
+                unit=unit,
+                category=category,
+                description=description,
+                verified=verified,
+                source=source,
+            )
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+        description=(
+            "Add manufacturer-specific DTC descriptions (e.g. {'P1234': '...'}) directly to "
+            "the active platform's `platform.yaml` (`dtcs:`) and hot-reload. Refuses edits to "
+            "`profiles/base/`."
+        ),
+    )
+    def add_platform_dtcs(dtcs: dict[str, str]) -> dict[str, object]:
+        return _run_safe(lambda: service.add_platform_dtcs(dtcs=dtcs))
+
+    @mcp.tool(
+        annotations=READ_ONLY_ANNOTATIONS,
+        description=(
             "Safely scan diagnostic CAN IDs (default 11-bit 0x700..0x7F7, rx = tx + 8) using "
             "read-only UDS 0x3E TesterPresent (plus OBD II 0x01 0x00 on 0x7E0..0x7E7), then "
             "read standard identification DIDs on every responding module. Supports multiple "
@@ -442,10 +548,89 @@ def create_mcp_server(service: DiagnosticService) -> FastMCP:
 
     @mcp.tool(
         annotations=READ_ONLY_ANNOTATIONS,
-        description="List currently active two-phase diagnostic sessions (always empty in Milestone 1).",
+        description=(
+            "List currently active Tier-1 two-phase diagnostic sessions, remaining watchdog "
+            "auto-stop countdown, and any recent watchdog auto-stop events."
+        ),
     )
     def get_active_diagnostic_sessions() -> dict[str, object]:
         return _run_safe(service.get_active_diagnostic_sessions)
+
+    # --- Tier-1 Controlled Diagnostic / Actuator Functions (0x2F / 0x31) ---
+
+    @mcp.tool(
+        annotations=READ_ONLY_ANNOTATIONS,
+        description=(
+            "List all profile-whitelisted Tier-1 diagnostic/actuator actions (0x2F / 0x31) "
+            "including risk level, physical preconditions, `verified` status, and user warnings."
+        ),
+    )
+    def list_diagnostic_actions(ecu_id: str | None = None) -> dict[str, object]:
+        return _run_safe(lambda: service.list_diagnostic_actions(ecu_id=ecu_id))
+
+    @mcp.tool(
+        annotations=PREPARE_WARNED_ANNOTATIONS,
+        description=(
+            "Step 1 for Tier-1 diagnostic/actuator tests (read-only): checks `verified: true` "
+            "whitelist, live physical preconditions (VBatt, RPM=0, speed=0), returns mandatory "
+            "`user_warning`, and issues a short-lived single-use `confirmation_token`. "
+            "Executes NOTHING on the vehicle."
+        ),
+    )
+    def prepare_diagnostic_action(
+        ecu_id: str,
+        action_id: str,
+        param_value: int | None = None,
+    ) -> dict[str, object]:
+        return _run_safe(
+            lambda: service.prepare_diagnostic_action(
+                ecu_id=ecu_id,
+                action_id=action_id,
+                param_value=param_value,
+            )
+        )
+
+    @mcp.tool(
+        annotations=DESTRUCTIVE_WARNED_ANNOTATIONS,
+        description=(
+            "WARNING (Tier-1 active test): Executes a prepared actuator/routine test (0x2F / 0x31) "
+            "ONLY with a valid `confirmation_token` after explicit user confirmation. Arms a "
+            "server-side watchdog auto-stop and returns `session_id` — you MUST call "
+            "`stop_diagnostic_action(session_id)` once finished."
+        ),
+    )
+    def execute_diagnostic_action(
+        ecu_id: str,
+        action_id: str,
+        confirmation_token: str,
+    ) -> dict[str, object]:
+        return _run_safe(
+            lambda: service.execute_diagnostic_action(
+                ecu_id=ecu_id,
+                action_id=action_id,
+                confirmation_token=confirmation_token,
+            )
+        )
+
+    @mcp.tool(
+        annotations=CLEANUP_ANNOTATIONS,
+        description=(
+            "Cleanly stop a running Tier-1 diagnostic session (`ReturnControlToECU` / `StopRoutine` "
+            "+ return to Default Session 0x10 0x01)."
+        ),
+    )
+    def stop_diagnostic_action(session_id: str) -> dict[str, object]:
+        return _run_safe(lambda: service.stop_diagnostic_action(session_id=session_id))
+
+    @mcp.tool(
+        annotations=CLEANUP_ANNOTATIONS,
+        description=(
+            "Emergency stop (no confirmation needed): immediately stops ALL active Tier-1 "
+            "diagnostic/actuator sessions across every ECU and returns all ECUs to Default Session."
+        ),
+    )
+    def emergency_stop_all() -> dict[str, object]:
+        return _run_safe(service.emergency_stop_all)
 
     # --- Opt-in DTC Clearing (only registered if enabled by human in config/server.yaml) ---
     if service.allow_clear_dtcs:

@@ -2,15 +2,36 @@ id: pbm
 name: Parking Brake Module (PBM)
 role: Electronic Parking Brake
 bus: hs_can
-tx_id: 1878
-rx_id: 1886
+tx_id: 0x756
+rx_id: 0x75E
 supports_obd2: false
 supports_uds: true
 supports_multi_did: false
 max_dids_per_request: 1
 inherit_obd2_base: false
-identification_dids: []
+identification_dids: [0xF190, 0xF188, 0xF191]
 verified: true
-source: Auto-discovered live on 2007 Volvo V70 P3 D5244T4 (2.4 D5)
+source: Auto-discovered live on Volvo P3
 notes: HW 6G91-14C261-DC, SW 6G91-14C168-CD
-signals: []
+signals:
+  - id: vin
+    name: Vehicle Identification Number (VIN)
+    did: 0xF190
+    category: identification
+    scaling: { kind: ascii, byte_length: 17 }
+    verified: true
+    source: ISO 14229-1 (live verified on P3)
+  - id: software_number
+    name: Software Number
+    did: 0xF188
+    category: identification
+    scaling: { kind: ascii, byte_length: 14 }
+    verified: true
+    source: ISO 14229-1 (live verified on P3)
+  - id: hardware_number
+    name: Hardware Number
+    did: 0xF191
+    category: identification
+    scaling: { kind: ascii, byte_length: 14 }
+    verified: true
+    source: ISO 14229-1 (live verified on P3)

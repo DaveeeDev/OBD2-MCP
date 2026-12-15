@@ -73,6 +73,9 @@ async def test_mcp_read_only_tools_and_hidden_clear_dtcs_by_default(tmp_path: Pa
             "read_uds_dtc_details",
             "read_obd_readiness",
             "read_uds_did",
+            "discover_uds_dids",
+            "add_ecu_signal",
+            "add_platform_dtcs",
             "list_available_signals",
             "read_snapshot",
             "record_signals",
@@ -84,6 +87,11 @@ async def test_mcp_read_only_tools_and_hidden_clear_dtcs_by_default(tmp_path: Pa
             "get_vehicle_context",
             "update_vehicle_context",
             "get_active_diagnostic_sessions",
+            "list_diagnostic_actions",
+            "prepare_diagnostic_action",
+            "execute_diagnostic_action",
+            "stop_diagnostic_action",
+            "emergency_stop_all",
         }
         assert expected_tier0.issubset(tool_names)
         assert "prepare_clear_dtcs" not in tool_names
@@ -91,13 +99,21 @@ async def test_mcp_read_only_tools_and_hidden_clear_dtcs_by_default(tmp_path: Pa
 
         for tool in tools:
             assert tool.annotations is not None
-            assert tool.annotations.destructive_hint is False
-            if tool.name not in {
-                "update_vehicle_context",
-                "save_discovered_profile",
-                "switch_vehicle_profile",
-            }:
-                assert tool.annotations.read_only_hint is True
+            if tool.name == "execute_diagnostic_action":
+                assert tool.annotations.destructive_hint is True
+                assert tool.annotations.read_only_hint is False
+            else:
+                assert tool.annotations.destructive_hint is False
+                if tool.name not in {
+                    "update_vehicle_context",
+                    "save_discovered_profile",
+                    "switch_vehicle_profile",
+                    "add_ecu_signal",
+                    "add_platform_dtcs",
+                    "stop_diagnostic_action",
+                    "emergency_stop_all",
+                }:
+                    assert tool.annotations.read_only_hint is True
 
         prompts = await client.list_prompts()
         assert any(p.name == "start_diagnosis" for p in prompts)
@@ -313,8 +329,42 @@ def test_discover_ecus_and_save_discovered_profile(tmp_path: Path) -> None:
     assert saved["profile_path"] == "profiles/vehicles/test_volvo_p3.yaml"
     assert service.profile.id == "test_volvo_p3"
     assert service.profile.platform_id == "p3"
-    assert (tmp_path / "profiles/platforms/volvo_p3/ecm.yaml").is_file()
+    assert (tmp_path / "profiles/platforms/volvo_p3/ecm_d5244t4.yaml").is_file()
     assert (tmp_path / str(saved["profile_path"])).is_file()
+
+    # Saving a second engine variant on the same platform creates ecm_b6304t2.yaml & reuses cem.yaml
+    saved_t6 = service.save_discovered_profile(
+        profile_id="test_volvo_p3_t6",
+        name="Test Volvo P3 T6",
+        make="Volvo",
+        model="V70",
+        year=2009,
+        engine_code="B6304T2",
+        platform="P3",
+        ecus=[
+            {
+                "id": "ecm",
+                "name": "Engine Control Module (T6)",
+                "role": "Engine",
+                "bus": "hs_can",
+                "tx_id": "0x7E0",
+                "rx_id": "0x7E8",
+                "supports_obd2": True,
+            },
+            {
+                "id": "cem",
+                "name": "Central Electronic Module",
+                "role": "Gateway",
+                "bus": "hs_can",
+                "tx_id": "0x726",
+                "rx_id": "0x72E",
+                "supports_obd2": False,
+            },
+        ],
+    )
+    assert (tmp_path / "profiles/platforms/volvo_p3/ecm_b6304t2.yaml").is_file()
+    assert saved_t6["reused_ecus"] == ["platforms/volvo_p3/cem.yaml"]
+    assert saved_t6["created_ecus"] == ["platforms/volvo_p3/ecm_b6304t2.yaml"]
 
     # Verify ms_can discovery is allowed even from generic_obd2 (no Unknown bus error)
     ms_scan = service.discover_ecus(bus="ms_can", tx_start=0x720, tx_end=0x725, timeout_ms=40)
@@ -351,6 +401,35 @@ def test_discover_ecus_and_save_discovered_profile(tmp_path: Path) -> None:
     did_res = service.read_uds_did(ecu_id="ecm", did="0xF190")
     assert did_res["did"] == "0xF190"
     assert did_res["ascii_preview"] == "YV1BW714081000001"
+
+    # Verify bus-safe discover_uds_dids section scan
+    did_scan = service.discover_uds_dids(ecu_id="ecm", did_start="0xF187", did_end="0xF191")
+    discovered_dids = did_scan["discovered_dids"]
+    assert isinstance(discovered_dids, list)
+    found_dids = {d["did"] for d in discovered_dids}
+    assert {"0xF187", "0xF188", "0xF190", "0xF191"}.issubset(found_dids)
+
+    # Verify add_ecu_signal writes compact YAML & hot-reloads
+    added_sig = service.add_ecu_signal(
+        ecu_id="ecm",
+        signal_id="vin_uds",
+        name="Vehicle Identification Number",
+        did="0xF190",
+        scaling_kind="ascii",
+        byte_length=17,
+        category="identification",
+        verified=True,
+    )
+    assert added_sig["status"] == "added"
+    assert added_sig["hot_reloaded"] is True
+    assert service.profile.get_signal("ecm", "vin_uds").protocol == "uds"
+
+    # Verify add_platform_dtcs writes to platform.yaml & hot-reloads
+    added_dtcs = service.add_platform_dtcs(
+        {"P1234": "Volvo Manufacturer Specific Test DTC"}
+    )
+    assert added_dtcs["status"] == "saved"
+    assert service.profile.dtc_descriptions["P1234"] == "Volvo Manufacturer Specific Test DTC"
 
 
 def test_transport_factory_supports_native_and_dll_bridge_switching(tmp_path: Path) -> None:

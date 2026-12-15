@@ -80,6 +80,7 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
         buses_by_id[bus.id] = bus
 
     ecus_by_id: dict[str, EcuDefinition] = {}
+    ecu_source_paths: dict[str, str] = {}
     for ecu_ref in vehicle.ecus:
         ecu_path = _resolve_profile_ref(
             ecu_ref, profiles_root=profiles_root, relative_to=v_path
@@ -105,6 +106,7 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
             merged_signals[ecu_sig.id] = ecu_sig
 
         ecus_by_id[ecu.id] = ecu.model_copy(update={"signals": list(merged_signals.values())})
+        ecu_source_paths[ecu.id] = str(ecu_path)
 
     if platform.gateway_ecu is not None and platform.gateway_ecu not in ecus_by_id:
         raise ProfileValidationError(
@@ -112,7 +114,9 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
             f"aber diese ECU ist nicht im Fahrzeugprofil geladen."
         )
 
-    dtc_descriptions: dict[str, str] = {}
+    dtc_descriptions: dict[str, str] = {
+        code.upper(): desc for code, desc in platform.dtcs.items()
+    }
     for dtc_ref in vehicle.dtc_overrides:
         dtc_path = _resolve_profile_ref(
             dtc_ref, profiles_root=profiles_root, relative_to=v_path
@@ -136,4 +140,6 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
         ecus=ecus_by_id,
         dtc_descriptions=dtc_descriptions,
         source_path=str(v_path),
+        platform_source_path=str(platform_path),
+        ecu_source_paths=ecu_source_paths,
     )

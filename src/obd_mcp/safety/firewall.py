@@ -58,6 +58,8 @@ UDS_ALLOWED_READ_DTC_SUBFUNCTIONS: Final[frozenset[int]] = frozenset(
     }
 )
 UDS_CLEAR_DTC_SERVICE: Final[int] = 0x14
+UDS_IO_CONTROL_SERVICE: Final[int] = 0x2F
+UDS_ROUTINE_CONTROL_SERVICE: Final[int] = 0x31
 
 # Explicitly documented permanently forbidden UDS services (also covered by default-deny).
 HARD_BLOCKED_UDS_SERVICES: Final[dict[int, str]] = {
@@ -66,8 +68,6 @@ HARD_BLOCKED_UDS_SERVICES: Final[dict[int, str]] = {
     0x27: "SecurityAccess (security unlock / coding access is permanently blocked)",
     0x28: "CommunicationControl (bus disable is permanently blocked)",
     0x2E: "WriteDataByIdentifier (coding/writing is permanently blocked)",
-    0x2F: "InputOutputControlByIdentifier (actuator control requires Milestone 2 watchdog)",
-    0x31: "RoutineControl (diagnostic routines require Milestone 2 watchdog)",
     0x34: "RequestDownload (flashing is permanently blocked)",
     0x35: "RequestUpload (flash readout is permanently blocked)",
     0x36: "TransferData (flashing/data transfer is permanently blocked)",
@@ -216,6 +216,7 @@ class SafetyFirewall:
         *,
         target: str,
         clear_authorized: bool = False,
+        tier1_authorized: bool = False,
     ) -> FirewallDecision:
         """Validate an outbound ISO 14229-1 UDS request payload."""
         if not payload:
@@ -354,6 +355,114 @@ class SafetyFirewall:
                 service_id=sid,
                 tier="tier1_optin_clear",
                 reason="allowed_uds_clear_dtc_confirmed",
+            )
+            self._emit(decision, target)
+            return decision
+
+        # Gated Tier-1 InputOutputControlByIdentifier (0x2F)
+        if sid == UDS_IO_CONTROL_SERVICE:
+            if len(payload) < 4:
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="invalid_io_control_payload",
+                    message="UDS 0x2F requires 2-byte DID and 1-byte control parameter.",
+                )
+            ctrl_param = payload[3]
+            # ReturnControlToECU (0x00) is always permitted for cleanup / watchdog / emergency stop
+            if ctrl_param == 0x00:
+                decision = FirewallDecision(
+                    allowed=True,
+                    protocol="uds",
+                    service_id=sid,
+                    tier="tier1_cleanup",
+                    reason="allowed_io_return_control_to_ecu",
+                )
+                self._emit(decision, target)
+                return decision
+            if ctrl_param != 0x03:
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="io_control_param_not_in_allowlist",
+                    message=(
+                        f"UDS 0x2F control parameter 0x{ctrl_param:02X} is blocked "
+                        "(only 0x00 ReturnControlToECU and gated 0x03 ShortTermAdjustment allowed)."
+                    ),
+                )
+            if not tier1_authorized:
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="tier1_missing_authorization",
+                    message=(
+                        "UDS 0x2F ShortTermAdjustment blocked: requires verified profile whitelist, "
+                        "live precondition checks, single-use confirmation token, and watchdog."
+                    ),
+                )
+            decision = FirewallDecision(
+                allowed=True,
+                protocol="uds",
+                service_id=sid,
+                tier="tier1_active_test",
+                reason="allowed_io_short_term_adjustment_confirmed",
+            )
+            self._emit(decision, target)
+            return decision
+
+        # Gated Tier-1 RoutineControl (0x31)
+        if sid == UDS_ROUTINE_CONTROL_SERVICE:
+            if len(payload) < 4:
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="invalid_routine_control_payload",
+                    message="UDS 0x31 requires 1-byte sub-function and 2-byte routine ID.",
+                )
+            sub = payload[1] & 0x7F
+            # StopRoutine (0x02) is always permitted for cleanup / watchdog / emergency stop
+            if sub == 0x02:
+                decision = FirewallDecision(
+                    allowed=True,
+                    protocol="uds",
+                    service_id=sid,
+                    tier="tier1_cleanup",
+                    reason="allowed_routine_stop",
+                )
+                self._emit(decision, target)
+                return decision
+            if sub not in (0x01, 0x03):
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="routine_subfunction_not_in_allowlist",
+                    message=(
+                        f"UDS 0x31 sub-function 0x{sub:02X} is not allowed "
+                        "(only 0x01 StartRoutine, 0x02 StopRoutine, 0x03 RequestRoutineResults)."
+                    ),
+                )
+            if sub == 0x01 and not tier1_authorized:
+                self._reject(
+                    protocol="uds",
+                    service_id=sid,
+                    target=target,
+                    reason="tier1_missing_authorization",
+                    message=(
+                        "UDS 0x31 StartRoutine blocked: requires verified profile whitelist, "
+                        "live precondition checks, single-use confirmation token, and watchdog."
+                    ),
+                )
+            decision = FirewallDecision(
+                allowed=True,
+                protocol="uds",
+                service_id=sid,
+                tier="tier1_active_test" if sub == 0x01 else "tier0_read",
+                reason=f"allowed_routine_0x{sub:02X}",
             )
             self._emit(decision, target)
             return decision

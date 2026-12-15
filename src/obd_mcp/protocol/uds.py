@@ -49,9 +49,13 @@ class UdsClient:
         timeout_ms: int = 1200,
         extended_addressing: bool = False,
         clear_authorized: bool = False,
+        tier1_authorized: bool = False,
     ) -> tuple[bytes, float]:
         self._firewall.validate_uds_request(
-            payload, target=ecu_id, clear_authorized=clear_authorized
+            payload,
+            target=ecu_id,
+            clear_authorized=clear_authorized,
+            tier1_authorized=tier1_authorized,
         )
         resp = self._transport.transact(
             IsoTpRequest(
@@ -273,6 +277,69 @@ class UdsClient:
         )
         # Positive response: [0x59, 0x06, dtcHi, dtcMid, dtcLo, statusOfDTC, extDataRecords...]
         return raw[6:] if len(raw) >= 6 else b"", raw.hex().upper()
+
+    def io_control(
+        self,
+        *,
+        ecu_id: str,
+        bus: str,
+        tx_id: int,
+        rx_id: int,
+        did: int,
+        control_param: int,
+        control_state: bytes = b"",
+        tier1_authorized: bool = False,
+        extended_addressing: bool = False,
+    ) -> str:
+        """Send UDS 0x2F (InputOutputControlByIdentifier).
+
+        `control_param=0x00` (ReturnControlToECU) is always allowed for cleanup;
+        `control_param=0x03` (ShortTermAdjustment) requires `tier1_authorized=True`.
+        """
+        payload = bytes([0x2F, (did >> 8) & 0xFF, did & 0xFF, control_param & 0xFF]) + control_state
+        raw, _ = self._send(
+            ecu_id=ecu_id,
+            bus=bus,
+            tx_id=tx_id,
+            rx_id=rx_id,
+            payload=payload,
+            extended_addressing=extended_addressing,
+            tier1_authorized=tier1_authorized,
+        )
+        return raw.hex().upper()
+
+    def routine_control(
+        self,
+        *,
+        ecu_id: str,
+        bus: str,
+        tx_id: int,
+        rx_id: int,
+        subfunction: int,
+        routine_id: int,
+        option_record: bytes = b"",
+        tier1_authorized: bool = False,
+        extended_addressing: bool = False,
+    ) -> str:
+        """Send UDS 0x31 (RoutineControl).
+
+        `subfunction=0x02` (StopRoutine) is always allowed for cleanup;
+        `subfunction=0x01` (StartRoutine) requires `tier1_authorized=True`.
+        """
+        payload = (
+            bytes([0x31, subfunction & 0xFF, (routine_id >> 8) & 0xFF, routine_id & 0xFF])
+            + option_record
+        )
+        raw, _ = self._send(
+            ecu_id=ecu_id,
+            bus=bus,
+            tx_id=tx_id,
+            rx_id=rx_id,
+            payload=payload,
+            extended_addressing=extended_addressing,
+            tier1_authorized=tier1_authorized,
+        )
+        return raw.hex().upper()
 
     def clear_dtcs(
         self,

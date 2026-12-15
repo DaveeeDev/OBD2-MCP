@@ -8,9 +8,9 @@ notes: Created from live HS-CAN discovery via MCP server on 2026-12-15.
 base_obd2: base/obd2_generic.yaml
 platform: platforms/volvo_p3/platform.yaml
 ecus:
-  - platforms/volvo_p3/ecm.yaml
+  - platforms/volvo_p3/ecm_d5244t4.yaml
   - platforms/volvo_p3/cem.yaml
   - platforms/volvo_p3/pbm.yaml
   - platforms/volvo_p3/bcm.yaml
-  - platforms/volvo_p3/ecu_797.yaml
+  - platforms/volvo_p3/sasm.yaml
 dtc_overrides: []
