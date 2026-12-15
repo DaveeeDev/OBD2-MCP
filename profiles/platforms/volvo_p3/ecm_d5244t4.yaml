@@ -2,36 +2,4174 @@ id: ecm
 name: Engine Control Module (ECM) - D5244T4
 role: Engine control 2.4L 5-cyl D5 Diesel
 bus: hs_can
-tx_id: 0x7E0
-rx_id: 0x7E8
+tx_id: 2016
+rx_id: 2024
 supports_obd2: true
 supports_uds: true
 supports_multi_did: false
 max_dids_per_request: 1
 inherit_obd2_base: true
-identification_dids: [0xF190, 0xF188, 0xF191]
+identification_dids:
+- 61824
+- 61832
+- 61836
+- 61840
+- 61841
 verified: true
 source: Auto-discovered live on Volvo P3 D5244T4
 notes: Bosch EDC16C31 (early P3), 35 supported OBD II PIDs
 signals:
-  - id: vin
-    name: Vehicle Identification Number (VIN)
-    did: 0xF190
-    category: identification
-    scaling: { kind: ascii, byte_length: 17 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
-  - id: software_number
-    name: Software Number
-    did: 0xF188
-    category: identification
-    scaling: { kind: ascii, byte_length: 11 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
-  - id: hardware_number
-    name: Hardware Number
-    did: 0xF191
-    category: identification
-    scaling: { kind: ascii, byte_length: 14 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
+- id: vin
+  name: Vehicle Identification Number (VIN)
+  did: 61840
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 17
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: software_number
+  name: Software Number
+  did: 61832
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 11
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: hardware_number
+  name: Hardware Number
+  did: 61841
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 14
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: boot_software_id
+  name: Boot Software Identification
+  did: 61824
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 25
+  verified: true
+  source: 'ISO 14229-1 (live verified on P3: Bosch-EDC16-MPC563-3-810)'
+- id: ecu_serial_number
+  name: ECU Serial Number
+  did: 61836
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 12
+  verified: true
+  source: 'ISO 14229-1 (live verified on P3: 137404592053)'
+- id: odometer_km
+  name: Odometer
+  did: 56577
+  unit: km
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 4
+    scale: 1.0
+    offset: 0.0
+    decimals: 0
+  verified: true
+  source: 'Volvo P3 UDS 0x22 0xDD01 (live verified: 408078 km)'
+- id: exhaust_temp_b1s1_c
+  name: Exhaust Gas Temperature Bank 1 Sensor 1
+  did: 62524
+  unit: °C
+  category: exhaust
+  scaling:
+    kind: linear
+    byte_length: 2
+    scale: 0.1
+    offset: -40.0
+    decimals: 1
+  verified: true
+  source: 'UDS 0x22 0xF43C (live verified on EDC16C31: 147.0 °C)'
+- id: exhaust_temp_b1s2_c
+  name: Exhaust Gas Temperature Bank 1 Sensor 2
+  did: 62526
+  unit: °C
+  category: exhaust
+  scaling:
+    kind: linear
+    byte_length: 2
+    scale: 0.1
+    offset: -40.0
+    decimals: 1
+  verified: true
+  source: 'UDS 0x22 0xF43E (live verified on EDC16C31: 147.0 °C)'
+- id: global_real_time_s
+  name: Global Real Time
+  did: 56576
+  unit: s
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD00 (live verified)
+- id: idle_target_rpm
+  name: Idle Target Engine Speed
+  did: 55762
+  unit: rpm
+  category: engine
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD9D2 (live verified)
+- id: uds_engine_rpm
+  name: Engine Speed (UDS)
+  did: 55786
+  unit: rpm
+  category: engine
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD9EA (live verified)
+- id: uds_coolant_temp_c
+  name: Engine Coolant Temperature (UDS)
+  did: 55632
+  unit: °C
+  category: engine
+  scaling:
+    kind: linear
+    byte_length: 2
+    scale: 0.1
+    offset: -273.15
+    decimals: 1
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD950 (live verified)
+- id: uds_barometric_pressure_kpa
+  name: Barometric Pressure (UDS)
+  did: 55605
+  unit: kPa
+  category: air
+  scaling:
+    kind: linear
+    byte_length: 2
+    scale: 0.1
+    decimals: 1
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD935 (live verified)
+- id: uds_boost_pressure_kpa
+  name: Intake / Boost Pressure (UDS)
+  did: 55615
+  unit: kPa
+  category: air
+  scaling:
+    kind: linear
+    byte_length: 2
+    scale: 0.1
+    decimals: 1
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD93F (live verified)
+- id: injector_correction_cyl1_mg
+  name: Injector Quantity Correction Cyl 1
+  did: 55684
+  unit: mg/stroke
+  category: fuel
+  scaling:
+    kind: signed_linear
+    byte_length: 2
+    scale: 0.01
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD984 (live verified)
+- id: injector_correction_cyl2_mg
+  name: Injector Quantity Correction Cyl 2
+  did: 55685
+  unit: mg/stroke
+  category: fuel
+  scaling:
+    kind: signed_linear
+    byte_length: 2
+    scale: 0.01
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD985 (live verified)
+- id: injector_correction_cyl3_mg
+  name: Injector Quantity Correction Cyl 3
+  did: 55686
+  unit: mg/stroke
+  category: fuel
+  scaling:
+    kind: signed_linear
+    byte_length: 2
+    scale: 0.01
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD986 (live verified)
+- id: injector_correction_cyl4_mg
+  name: Injector Quantity Correction Cyl 4
+  did: 55687
+  unit: mg/stroke
+  category: fuel
+  scaling:
+    kind: signed_linear
+    byte_length: 2
+    scale: 0.01
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD987 (live verified)
+- id: injector_correction_cyl5_mg
+  name: Injector Quantity Correction Cyl 5
+  did: 55688
+  unit: mg/stroke
+  category: fuel
+  scaling:
+    kind: signed_linear
+    byte_length: 2
+    scale: 0.01
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xD988 (live verified)
+- id: ecu_variant_coding
+  name: ECU Variant Coding String
+  did: 56306
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 24
+  verified: true
+  source: Bosch EDC16C31 UDS 0x22 0xDBF2 (live verified)
+- id: unknown_did_0202
+  name: Unknown DID 0x0202
+  did: 514
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0002; u16=2
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d900
+  name: Unknown DID 0xD900
+  did: 55552
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=17E5; u16=6117
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d901
+  name: Unknown DID 0xD901
+  did: 55553
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d902
+  name: Unknown DID 0xD902
+  did: 55554
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00E5; u16=229
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d903
+  name: Unknown DID 0xD903
+  did: 55555
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d904
+  name: Unknown DID 0xD904
+  did: 55556
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d905
+  name: Unknown DID 0xD905
+  did: 55557
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d906
+  name: Unknown DID 0xD906
+  did: 55558
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d907
+  name: Unknown DID 0xD907
+  did: 55559
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FEF7; u16=65271/s16=-265
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d908
+  name: Unknown DID 0xD908
+  did: 55560
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FEF7; u16=65271/s16=-265
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d909
+  name: Unknown DID 0xD909
+  did: 55561
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d90a
+  name: Unknown DID 0xD90A
+  did: 55562
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d90f
+  name: Unknown DID 0xD90F
+  did: 55567
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=EF49; u16=61257/s16=-4279; ascii='I'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d910
+  name: Unknown DID 0xD910
+  did: 55568
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d911
+  name: Unknown DID 0xD911
+  did: 55569
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d912
+  name: Unknown DID 0xD912
+  did: 55570
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=0F; u8=15
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d913
+  name: Unknown DID 0xD913
+  did: 55571
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0211; u16=529
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d914
+  name: Unknown DID 0xD914
+  did: 55572
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00F0; u16=240
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d915
+  name: Unknown DID 0xD915
+  did: 55573
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00F2; u16=242
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d916
+  name: Unknown DID 0xD916
+  did: 55574
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=08F6; u16=2294
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d917
+  name: Unknown DID 0xD917
+  did: 55575
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1770; u16=6000; ascii='p'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d918
+  name: Unknown DID 0xD918
+  did: 55576
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E6E; u16=3694 (0.1K-273.15
+    hint: 96.3C); ascii=''n'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d919
+  name: Unknown DID 0xD919
+  did: 55577
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91a
+  name: Unknown DID 0xD91A
+  did: 55578
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0020; u16=32
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91b
+  name: Unknown DID 0xD91B
+  did: 55579
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91c
+  name: Unknown DID 0xD91C
+  did: 55580
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B57; u16=2903 (0.1K-273.15
+    hint: 17.2C); ascii=''W'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91d
+  name: Unknown DID 0xD91D
+  did: 55581
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=3381; u16=13185; ascii='3'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91e
+  name: Unknown DID 0xD91E
+  did: 55582
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=3AB7; u16=15031; ascii=':'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d91f
+  name: Unknown DID 0xD91F
+  did: 55583
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=08FC; u16=2300
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d920
+  name: Unknown DID 0xD920
+  did: 55584
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFFF; u16=65535/s16=-1
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d921
+  name: Unknown DID 0xD921
+  did: 55585
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1415; u16=5141
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d922
+  name: Unknown DID 0xD922
+  did: 55586
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFEB; u16=65515/s16=-21
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d923
+  name: Unknown DID 0xD923
+  did: 55587
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=066D; u16=1645; ascii='m'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d924
+  name: Unknown DID 0xD924
+  did: 55588
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0F2D; u16=3885 (0.1K-273.15
+    hint: 115.4C); ascii=''-'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d925
+  name: Unknown DID 0xD925
+  did: 55589
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d926
+  name: Unknown DID 0xD926
+  did: 55590
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d927
+  name: Unknown DID 0xD927
+  did: 55591
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d928
+  name: Unknown DID 0xD928
+  did: 55592
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d929
+  name: Unknown DID 0xD929
+  did: 55593
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92a
+  name: Unknown DID 0xD92A
+  did: 55594
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=033E; u16=830; ascii='>'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92b
+  name: Unknown DID 0xD92B
+  did: 55595
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=033E; u16=830; ascii='>'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92c
+  name: Unknown DID 0xD92C
+  did: 55596
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0337; u16=823; ascii='7'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92d
+  name: Unknown DID 0xD92D
+  did: 55597
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0337; u16=823; ascii='7'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92e
+  name: Unknown DID 0xD92E
+  did: 55598
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0348; u16=840; ascii='H'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d92f
+  name: Unknown DID 0xD92F
+  did: 55599
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0337; u16=823; ascii='7'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d930
+  name: Unknown DID 0xD930
+  did: 55600
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d931
+  name: Unknown DID 0xD931
+  did: 55601
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d932
+  name: Unknown DID 0xD932
+  did: 55602
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1279; u16=4729; ascii='y'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d933
+  name: Unknown DID 0xD933
+  did: 55603
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d934
+  name: Unknown DID 0xD934
+  did: 55604
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0054; u16=84; ascii='T'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d935
+  name: Unknown DID 0xD935
+  did: 55605
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03FB; u16=1019
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d936
+  name: Unknown DID 0xD936
+  did: 55606
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03FB; u16=1019
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d937
+  name: Unknown DID 0xD937
+  did: 55607
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03FB; u16=1019
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d938
+  name: Unknown DID 0xD938
+  did: 55608
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d939
+  name: Unknown DID 0xD939
+  did: 55609
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0337; u16=823; ascii='7'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93a
+  name: Unknown DID 0xD93A
+  did: 55610
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02C7; u16=711
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93b
+  name: Unknown DID 0xD93B
+  did: 55611
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02CC; u16=716
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93c
+  name: Unknown DID 0xD93C
+  did: 55612
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02CC; u16=716
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93d
+  name: Unknown DID 0xD93D
+  did: 55613
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0256; u16=598; ascii='V'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93e
+  name: Unknown DID 0xD93E
+  did: 55614
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=16D6; u16=5846
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d93f
+  name: Unknown DID 0xD93F
+  did: 55615
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03F3; u16=1011
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d940
+  name: Unknown DID 0xD940
+  did: 55616
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03F3; u16=1011
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d941
+  name: Unknown DID 0xD941
+  did: 55617
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03F3; u16=1011
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d942
+  name: Unknown DID 0xD942
+  did: 55618
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=014E; u16=334; ascii='N'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d943
+  name: Unknown DID 0xD943
+  did: 55619
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d944
+  name: Unknown DID 0xD944
+  did: 55620
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=03; u8=3
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d945
+  name: Unknown DID 0xD945
+  did: 55621
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d946
+  name: Unknown DID 0xD946
+  did: 55622
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02DC; u16=732
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d947
+  name: Unknown DID 0xD947
+  did: 55623
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0064; u16=100; ascii='d'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d948
+  name: Unknown DID 0xD948
+  did: 55624
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B96; u16=2966 (0.1K-273.15
+    hint: 23.5C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d949
+  name: Unknown DID 0xD949
+  did: 55625
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=0000099F; u32=2463
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94a
+  name: Unknown DID 0xD94A
+  did: 55626
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=0000B800; u32=47104
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94b
+  name: Unknown DID 0xD94B
+  did: 55627
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0D03; u16=3331 (0.1K-273.15
+    hint: 60.0C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94c
+  name: Unknown DID 0xD94C
+  did: 55628
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=068D; u16=1677
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94d
+  name: Unknown DID 0xD94D
+  did: 55629
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=04; u8=4
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94e
+  name: Unknown DID 0xD94E
+  did: 55630
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=02; u8=2
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d94f
+  name: Unknown DID 0xD94F
+  did: 55631
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=41; u8=65; ascii='A'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d950
+  name: Unknown DID 0xD950
+  did: 55632
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E0D; u16=3597 (0.1K-273.15
+    hint: 86.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d951
+  name: Unknown DID 0xD951
+  did: 55633
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=7FFF; u16=32767
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d952
+  name: Unknown DID 0xD952
+  did: 55634
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFEB; u16=65515/s16=-21
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d953
+  name: Unknown DID 0xD953
+  did: 55635
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d954
+  name: Unknown DID 0xD954
+  did: 55636
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E0D; u16=3597 (0.1K-273.15
+    hint: 86.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d955
+  name: Unknown DID 0xD955
+  did: 55637
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E0D; u16=3597 (0.1K-273.15
+    hint: 86.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d956
+  name: Unknown DID 0xD956
+  did: 55638
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00AD; u16=173
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d957
+  name: Unknown DID 0xD957
+  did: 55639
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=18; u8=24
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d958
+  name: Unknown DID 0xD958
+  did: 55640
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0280; u16=640
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d959
+  name: Unknown DID 0xD959
+  did: 55641
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95a
+  name: Unknown DID 0xD95A
+  did: 55642
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=0046E000; u32=4644864; ascii='F'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95b
+  name: Unknown DID 0xD95B
+  did: 55643
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=0106E000; u32=17227776
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95c
+  name: Unknown DID 0xD95C
+  did: 55644
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95d
+  name: Unknown DID 0xD95D
+  did: 55645
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95e
+  name: Unknown DID 0xD95E
+  did: 55646
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=E890; u16=59536/s16=-6000
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d95f
+  name: Unknown DID 0xD95F
+  did: 55647
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFF9; u16=65529/s16=-7
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d960
+  name: Unknown DID 0xD960
+  did: 55648
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=01C0; u16=448
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d961
+  name: Unknown DID 0xD961
+  did: 55649
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B0F; u16=2831 (0.1K-273.15
+    hint: 10.0C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d962
+  name: Unknown DID 0xD962
+  did: 55650
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B0F; u16=2831 (0.1K-273.15
+    hint: 10.0C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d963
+  name: Unknown DID 0xD963
+  did: 55651
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d964
+  name: Unknown DID 0xD964
+  did: 55652
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=01F4; u16=500
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d965
+  name: Unknown DID 0xD965
+  did: 55653
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0BD7; u16=3031 (0.1K-273.15
+    hint: 30.0C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d966
+  name: Unknown DID 0xD966
+  did: 55654
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00FD; u16=253
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d967
+  name: Unknown DID 0xD967
+  did: 55655
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d968
+  name: Unknown DID 0xD968
+  did: 55656
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=04; u8=4
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d969
+  name: Unknown DID 0xD969
+  did: 55657
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=02; u8=2
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96a
+  name: Unknown DID 0xD96A
+  did: 55658
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96b
+  name: Unknown DID 0xD96B
+  did: 55659
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0EA6; u16=3750 (0.1K-273.15
+    hint: 101.9C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96c
+  name: Unknown DID 0xD96C
+  did: 55660
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0EC1; u16=3777 (0.1K-273.15
+    hint: 104.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96d
+  name: Unknown DID 0xD96D
+  did: 55661
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0C06; u16=3078 (0.1K-273.15
+    hint: 34.7C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96e
+  name: Unknown DID 0xD96E
+  did: 55662
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=13E2; u16=5090
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d96f
+  name: Unknown DID 0xD96F
+  did: 55663
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02C2; u16=706
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d970
+  name: Unknown DID 0xD970
+  did: 55664
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02BE; u16=702
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d971
+  name: Unknown DID 0xD971
+  did: 55665
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E0D; u16=3597 (0.1K-273.15
+    hint: 86.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d972
+  name: Unknown DID 0xD972
+  did: 55666
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E0D; u16=3597 (0.1K-273.15
+    hint: 86.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d973
+  name: Unknown DID 0xD973
+  did: 55667
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d974
+  name: Unknown DID 0xD974
+  did: 55668
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=30; u8=48; ascii='0'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d975
+  name: Unknown DID 0xD975
+  did: 55669
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0448; u16=1096; ascii='H'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d976
+  name: Unknown DID 0xD976
+  did: 55670
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0448; u16=1096; ascii='H'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d977
+  name: Unknown DID 0xD977
+  did: 55671
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0448; u16=1096; ascii='H'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d978
+  name: Unknown DID 0xD978
+  did: 55672
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0072; u16=114; ascii='r'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d979
+  name: Unknown DID 0xD979
+  did: 55673
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0070; u16=112; ascii='p'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97a
+  name: Unknown DID 0xD97A
+  did: 55674
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=005D; u16=93; ascii=']'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97b
+  name: Unknown DID 0xD97B
+  did: 55675
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=005B; u16=91; ascii='['
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97c
+  name: Unknown DID 0xD97C
+  did: 55676
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=006F; u16=111; ascii='o'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97d
+  name: Unknown DID 0xD97D
+  did: 55677
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97e
+  name: Unknown DID 0xD97E
+  did: 55678
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0014; u16=20
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d97f
+  name: Unknown DID 0xD97F
+  did: 55679
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0011; u16=17
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d980
+  name: Unknown DID 0xD980
+  did: 55680
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0010; u16=16
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d981
+  name: Unknown DID 0xD981
+  did: 55681
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFFF; u16=65535/s16=-1
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d982
+  name: Unknown DID 0xD982
+  did: 55682
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=001E; u16=30
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d983
+  name: Unknown DID 0xD983
+  did: 55683
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d984
+  name: Unknown DID 0xD984
+  did: 55684
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFF9; u16=65529/s16=-7
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d985
+  name: Unknown DID 0xD985
+  did: 55685
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFFC; u16=65532/s16=-4
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d986
+  name: Unknown DID 0xD986
+  did: 55686
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFFB; u16=65531/s16=-5
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d987
+  name: Unknown DID 0xD987
+  did: 55687
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFF1; u16=65521/s16=-15
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d988
+  name: Unknown DID 0xD988
+  did: 55688
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FFF8; u16=65528/s16=-8
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d989
+  name: Unknown DID 0xD989
+  did: 55689
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98a
+  name: Unknown DID 0xD98A
+  did: 55690
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=FF; u8=255/s8=-1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98b
+  name: Unknown DID 0xD98B
+  did: 55691
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=1F; u8=31
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98c
+  name: Unknown DID 0xD98C
+  did: 55692
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02BC; u16=700
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98d
+  name: Unknown DID 0xD98D
+  did: 55693
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=03; u8=3
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98e
+  name: Unknown DID 0xD98E
+  did: 55694
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=001A; u16=26
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d98f
+  name: Unknown DID 0xD98F
+  did: 55695
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0BCB; u16=3019 (0.1K-273.15
+    hint: 28.8C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d990
+  name: Unknown DID 0xD990
+  did: 55696
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=06D6; u16=1750
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d991
+  name: Unknown DID 0xD991
+  did: 55697
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B5B; u16=2907 (0.1K-273.15
+    hint: 17.6C); ascii=''['''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d992
+  name: Unknown DID 0xD992
+  did: 55698
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d993
+  name: Unknown DID 0xD993
+  did: 55699
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d994
+  name: Unknown DID 0xD994
+  did: 55700
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d995
+  name: Unknown DID 0xD995
+  did: 55701
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d996
+  name: Unknown DID 0xD996
+  did: 55702
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d997
+  name: Unknown DID 0xD997
+  did: 55703
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d998
+  name: Unknown DID 0xD998
+  did: 55704
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=07; u8=7
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d999
+  name: Unknown DID 0xD999
+  did: 55705
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99a
+  name: Unknown DID 0xD99A
+  did: 55706
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99b
+  name: Unknown DID 0xD99B
+  did: 55707
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=8000; u16=32768/s16=-32768
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99c
+  name: Unknown DID 0xD99C
+  did: 55708
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0BCB; u16=3019 (0.1K-273.15
+    hint: 28.8C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99d
+  name: Unknown DID 0xD99D
+  did: 55709
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=024E; u16=590; ascii='N'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99e
+  name: Unknown DID 0xD99E
+  did: 55710
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d99f
+  name: Unknown DID 0xD99F
+  did: 55711
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a0
+  name: Unknown DID 0xD9A0
+  did: 55712
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a1
+  name: Unknown DID 0xD9A1
+  did: 55713
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0802; u16=2050
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a2
+  name: Unknown DID 0xD9A2
+  did: 55714
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a3
+  name: Unknown DID 0xD9A3
+  did: 55715
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a4
+  name: Unknown DID 0xD9A4
+  did: 55716
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a5
+  name: Unknown DID 0xD9A5
+  did: 55717
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a6
+  name: Unknown DID 0xD9A6
+  did: 55718
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a7
+  name: Unknown DID 0xD9A7
+  did: 55719
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a8
+  name: Unknown DID 0xD9A8
+  did: 55720
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9a9
+  name: Unknown DID 0xD9A9
+  did: 55721
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9aa
+  name: Unknown DID 0xD9AA
+  did: 55722
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B83; u16=2947 (0.1K-273.15
+    hint: 21.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ab
+  name: Unknown DID 0xD9AB
+  did: 55723
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0B83; u16=2947 (0.1K-273.15
+    hint: 21.6C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ac
+  name: Unknown DID 0xD9AC
+  did: 55724
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=01E6; u16=486
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9b6
+  name: Unknown DID 0xD9B6
+  did: 55734
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1194; u16=4500
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9b7
+  name: Unknown DID 0xD9B7
+  did: 55735
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=007E; u16=126; ascii='~'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9b8
+  name: Unknown DID 0xD9B8
+  did: 55736
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0066; u16=102; ascii='f'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9b9
+  name: Unknown DID 0xD9B9
+  did: 55737
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0064; u16=100; ascii='d'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ba
+  name: Unknown DID 0xD9BA
+  did: 55738
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9bb
+  name: Unknown DID 0xD9BB
+  did: 55739
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9bc
+  name: Unknown DID 0xD9BC
+  did: 55740
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9bd
+  name: Unknown DID 0xD9BD
+  did: 55741
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=34; u8=52; ascii='4'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9be
+  name: Unknown DID 0xD9BE
+  did: 55742
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=014F; u16=335; ascii='O'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9bf
+  name: Unknown DID 0xD9BF
+  did: 55743
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=014E; u16=334; ascii='N'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c0
+  name: Unknown DID 0xD9C0
+  did: 55744
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=011C; u16=284
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c1
+  name: Unknown DID 0xD9C1
+  did: 55745
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0165; u16=357; ascii='e'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c2
+  name: Unknown DID 0xD9C2
+  did: 55746
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0189; u16=393
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c3
+  name: Unknown DID 0xD9C3
+  did: 55747
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0193; u16=403
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c4
+  name: Unknown DID 0xD9C4
+  did: 55748
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c5
+  name: Unknown DID 0xD9C5
+  did: 55749
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c6
+  name: Unknown DID 0xD9C6
+  did: 55750
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c7
+  name: Unknown DID 0xD9C7
+  did: 55751
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c8
+  name: Unknown DID 0xD9C8
+  did: 55752
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9c9
+  name: Unknown DID 0xD9C9
+  did: 55753
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ca
+  name: Unknown DID 0xD9CA
+  did: 55754
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9cb
+  name: Unknown DID 0xD9CB
+  did: 55755
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9cc
+  name: Unknown DID 0xD9CC
+  did: 55756
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9cd
+  name: Unknown DID 0xD9CD
+  did: 55757
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ce
+  name: Unknown DID 0xD9CE
+  did: 55758
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9cf
+  name: Unknown DID 0xD9CF
+  did: 55759
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d0
+  name: Unknown DID 0xD9D0
+  did: 55760
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d1
+  name: Unknown DID 0xD9D1
+  did: 55761
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0BB8; u16=3000 (0.1K-273.15
+    hint: 26.9C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d2
+  name: Unknown DID 0xD9D2
+  did: 55762
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02BC; u16=700
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d3
+  name: Unknown DID 0xD9D3
+  did: 55763
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0D78; u16=3448 (0.1K-273.15
+    hint: 71.7C); ascii=''x'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d4
+  name: Unknown DID 0xD9D4
+  did: 55764
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0125; u16=293; ascii='%'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d5
+  name: Unknown DID 0xD9D5
+  did: 55765
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=51F0; u16=20976; ascii='Q'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d6
+  name: Unknown DID 0xD9D6
+  did: 55766
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=3903; u16=14595; ascii='9'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d7
+  name: Unknown DID 0xD9D7
+  did: 55767
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00AD; u16=173
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d8
+  name: Unknown DID 0xD9D8
+  did: 55768
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0173; u16=371; ascii='s'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9d9
+  name: Unknown DID 0xD9D9
+  did: 55769
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00D1; u16=209
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9da
+  name: Unknown DID 0xD9DA
+  did: 55770
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00D2; u16=210
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9db
+  name: Unknown DID 0xD9DB
+  did: 55771
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=019F; u16=415
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9dc
+  name: Unknown DID 0xD9DC
+  did: 55772
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E30; u16=3632 (0.1K-273.15
+    hint: 90.1C); ascii=''0'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9dd
+  name: Unknown DID 0xD9DD
+  did: 55773
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=05A1; u16=1441
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9de
+  name: Unknown DID 0xD9DE
+  did: 55774
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0EF9; u16=3833 (0.1K-273.15
+    hint: 110.2C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9df
+  name: Unknown DID 0xD9DF
+  did: 55775
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0EE8; u16=3816 (0.1K-273.15
+    hint: 108.5C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e0
+  name: Unknown DID 0xD9E0
+  did: 55776
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=05A0; u16=1440
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e1
+  name: Unknown DID 0xD9E1
+  did: 55777
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0250; u16=592; ascii='P'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e2
+  name: Unknown DID 0xD9E2
+  did: 55778
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0E30; u16=3632 (0.1K-273.15
+    hint: 90.1C); ascii=''0'''
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e3
+  name: Unknown DID 0xD9E3
+  did: 55779
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=11DE; u16=4574
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e4
+  name: Unknown DID 0xD9E4
+  did: 55780
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03FF; u16=1023
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e5
+  name: Unknown DID 0xD9E5
+  did: 55781
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=000C; u16=12
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e6
+  name: Unknown DID 0xD9E6
+  did: 55782
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=12CD; u16=4813
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e7
+  name: Unknown DID 0xD9E7
+  did: 55783
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=019A; u16=410
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e8
+  name: Unknown DID 0xD9E8
+  did: 55784
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9e9
+  name: Unknown DID 0xD9E9
+  did: 55785
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ea
+  name: Unknown DID 0xD9EA
+  did: 55786
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02D0; u16=720
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9eb
+  name: Unknown DID 0xD9EB
+  did: 55787
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0AE1; u16=2785 (0.1K-273.15
+    hint: 5.4C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ec
+  name: Unknown DID 0xD9EC
+  did: 55788
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02CF; u16=719
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ed
+  name: Unknown DID 0xD9ED
+  did: 55789
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02CF; u16=719
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ee
+  name: Unknown DID 0xD9EE
+  did: 55790
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=02C4; u16=708
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ef
+  name: Unknown DID 0xD9EF
+  did: 55791
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0128; u16=296; ascii='('
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f0
+  name: Unknown DID 0xD9F0
+  did: 55792
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f1
+  name: Unknown DID 0xD9F1
+  did: 55793
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=015A; u16=346; ascii='Z'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f2
+  name: Unknown DID 0xD9F2
+  did: 55794
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=078A; u16=1930
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f3
+  name: Unknown DID 0xD9F3
+  did: 55795
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0009; u16=9
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f4
+  name: Unknown DID 0xD9F4
+  did: 55796
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0009; u16=9
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f5
+  name: Unknown DID 0xD9F5
+  did: 55797
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=000D; u16=13
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f6
+  name: Unknown DID 0xD9F6
+  did: 55798
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=000D; u16=13
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f7
+  name: Unknown DID 0xD9F7
+  did: 55799
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=12E9; u16=4841
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f8
+  name: Unknown DID 0xD9F8
+  did: 55800
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=12AD; u16=4781
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9f9
+  name: Unknown DID 0xD9F9
+  did: 55801
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=12C3; u16=4803
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9fa
+  name: Unknown DID 0xD9FA
+  did: 55802
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0075; u16=117; ascii='u'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9fb
+  name: Unknown DID 0xD9FB
+  did: 55803
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9fc
+  name: Unknown DID 0xD9FC
+  did: 55804
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00D9; u16=217
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9fd
+  name: Unknown DID 0xD9FD
+  did: 55805
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=008E; u16=142
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9fe
+  name: Unknown DID 0xD9FE
+  did: 55806
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=14F2; u16=5362
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d9ff
+  name: Unknown DID 0xD9FF
+  did: 55807
+  category: unknown
+  description: 'Unverified UDS DID (2B). Observed hex=0CB2; u16=3250 (0.1K-273.15
+    hint: 51.9C)'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da00
+  name: Unknown DID 0xDA00
+  did: 55808
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=05; u8=5
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da01
+  name: Unknown DID 0xDA01
+  did: 55809
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=125F; u16=4703; ascii='_'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da02
+  name: Unknown DID 0xDA02
+  did: 55810
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=12B7; u16=4791
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da03
+  name: Unknown DID 0xDA03
+  did: 55811
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=121D; u16=4637
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da04
+  name: Unknown DID 0xDA04
+  did: 55812
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=013A; u16=314; ascii=':'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da05
+  name: Unknown DID 0xDA05
+  did: 55813
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0138; u16=312; ascii='8'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da06
+  name: Unknown DID 0xDA06
+  did: 55814
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da07
+  name: Unknown DID 0xDA07
+  did: 55815
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da08
+  name: Unknown DID 0xDA08
+  did: 55816
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da09
+  name: Unknown DID 0xDA09
+  did: 55817
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0a
+  name: Unknown DID 0xDA0A
+  did: 55818
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0b
+  name: Unknown DID 0xDA0B
+  did: 55819
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0c
+  name: Unknown DID 0xDA0C
+  did: 55820
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0d
+  name: Unknown DID 0xDA0D
+  did: 55821
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0e
+  name: Unknown DID 0xDA0E
+  did: 55822
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da0f
+  name: Unknown DID 0xDA0F
+  did: 55823
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da10
+  name: Unknown DID 0xDA10
+  did: 55824
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da11
+  name: Unknown DID 0xDA11
+  did: 55825
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=06; u8=6
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da12
+  name: Unknown DID 0xDA12
+  did: 55826
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da13
+  name: Unknown DID 0xDA13
+  did: 55827
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=03FF; u16=1023
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da14
+  name: Unknown DID 0xDA14
+  did: 55828
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da15
+  name: Unknown DID 0xDA15
+  did: 55829
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da16
+  name: Unknown DID 0xDA16
+  did: 55830
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da17
+  name: Unknown DID 0xDA17
+  did: 55831
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0403; u16=1027
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da18
+  name: Unknown DID 0xDA18
+  did: 55832
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1E10; u16=7696
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da19
+  name: Unknown DID 0xDA19
+  did: 55833
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FECD; u16=65229/s16=-307
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1a
+  name: Unknown DID 0xDA1A
+  did: 55834
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FECD; u16=65229/s16=-307
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1b
+  name: Unknown DID 0xDA1B
+  did: 55835
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1206; u16=4614
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1c
+  name: Unknown DID 0xDA1C
+  did: 55836
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=013B; u16=315; ascii=';'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1d
+  name: Unknown DID 0xDA1D
+  did: 55837
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0001; u16=1
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1e
+  name: Unknown DID 0xDA1E
+  did: 55838
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0001; u16=1
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da1f
+  name: Unknown DID 0xDA1F
+  did: 55839
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0165; u16=357; ascii='e'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da20
+  name: Unknown DID 0xDA20
+  did: 55840
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=012C; u16=300; ascii=','
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da21
+  name: Unknown DID 0xDA21
+  did: 55841
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0547; u16=1351; ascii='G'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da22
+  name: Unknown DID 0xDA22
+  did: 55842
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=00E1; u16=225
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da23
+  name: Unknown DID 0xDA23
+  did: 55843
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da24
+  name: Unknown DID 0xDA24
+  did: 55844
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da25
+  name: Unknown DID 0xDA25
+  did: 55845
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da26
+  name: Unknown DID 0xDA26
+  did: 55846
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da27
+  name: Unknown DID 0xDA27
+  did: 55847
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1177; u16=4471; ascii='w'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da28
+  name: Unknown DID 0xDA28
+  did: 55848
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1277; u16=4727; ascii='w'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da29
+  name: Unknown DID 0xDA29
+  did: 55849
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2a
+  name: Unknown DID 0xDA2A
+  did: 55850
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2b
+  name: Unknown DID 0xDA2B
+  did: 55851
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2c
+  name: Unknown DID 0xDA2C
+  did: 55852
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=01EB; u16=491
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2d
+  name: Unknown DID 0xDA2D
+  did: 55853
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=FF79; u16=65401/s16=-135; ascii='y'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2e
+  name: Unknown DID 0xDA2E
+  did: 55854
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=16ED; u16=5869
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da2f
+  name: Unknown DID 0xDA2F
+  did: 55855
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=16E5; u16=5861
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da30
+  name: Unknown DID 0xDA30
+  did: 55856
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da31
+  name: Unknown DID 0xDA31
+  did: 55857
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da32
+  name: Unknown DID 0xDA32
+  did: 55858
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da33
+  name: Unknown DID 0xDA33
+  did: 55859
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da34
+  name: Unknown DID 0xDA34
+  did: 55860
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da35
+  name: Unknown DID 0xDA35
+  did: 55861
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da36
+  name: Unknown DID 0xDA36
+  did: 55862
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da37
+  name: Unknown DID 0xDA37
+  did: 55863
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da38
+  name: Unknown DID 0xDA38
+  did: 55864
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da39
+  name: Unknown DID 0xDA39
+  did: 55865
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=FFFFFFFF; u32=4294967295
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3a
+  name: Unknown DID 0xDA3A
+  did: 55866
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=FFFFFFFF; u32=4294967295
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3b
+  name: Unknown DID 0xDA3B
+  did: 55867
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=FFFFFFFF; u32=4294967295
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3c
+  name: Unknown DID 0xDA3C
+  did: 55868
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=FFFFFFFF; u32=4294967295
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3d
+  name: Unknown DID 0xDA3D
+  did: 55869
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3e
+  name: Unknown DID 0xDA3E
+  did: 55870
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=02; u8=2
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da3f
+  name: Unknown DID 0xDA3F
+  did: 55871
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=8001; u16=32769/s16=-32767
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da40
+  name: Unknown DID 0xDA40
+  did: 55872
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=8001; u16=32769/s16=-32767
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da41
+  name: Unknown DID 0xDA41
+  did: 55873
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=FF; u8=255/s8=-1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da42
+  name: Unknown DID 0xDA42
+  did: 55874
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000004; u32=4
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da43
+  name: Unknown DID 0xDA43
+  did: 55875
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da44
+  name: Unknown DID 0xDA44
+  did: 55876
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da50
+  name: Unknown DID 0xDA50
+  did: 55888
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da51
+  name: Unknown DID 0xDA51
+  did: 55889
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da52
+  name: Unknown DID 0xDA52
+  did: 55890
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da53
+  name: Unknown DID 0xDA53
+  did: 55891
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=004DFFD0; u32=5111760; ascii='M'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da54
+  name: Unknown DID 0xDA54
+  did: 55892
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=000CDD3B; u32=843067; ascii=';'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_da55
+  name: Unknown DID 0xDA55
+  did: 55893
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=000D1A1A; u32=858650
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf0
+  name: Unknown DID 0xDAF0
+  did: 56048
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D8; u16=6360
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf1
+  name: Unknown DID 0xDAF1
+  did: 56049
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf2
+  name: Unknown DID 0xDAF2
+  did: 56050
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D0; u16=6352
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf3
+  name: Unknown DID 0xDAF3
+  did: 56051
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D0; u16=6352
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf4
+  name: Unknown DID 0xDAF4
+  did: 56052
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf5
+  name: Unknown DID 0xDAF5
+  did: 56053
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D4; u16=6356
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf6
+  name: Unknown DID 0xDAF6
+  did: 56054
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf7
+  name: Unknown DID 0xDAF7
+  did: 56055
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D0; u16=6352
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf8
+  name: Unknown DID 0xDAF8
+  did: 56056
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_daf9
+  name: Unknown DID 0xDAF9
+  did: 56057
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D0; u16=6352
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dafa
+  name: Unknown DID 0xDAFA
+  did: 56058
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18CC; u16=6348
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dafb
+  name: Unknown DID 0xDAFB
+  did: 56059
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dafc
+  name: Unknown DID 0xDAFC
+  did: 56060
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18D0; u16=6352
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dafd
+  name: Unknown DID 0xDAFD
+  did: 56061
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18C0; u16=6336
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dafe
+  name: Unknown DID 0xDAFE
+  did: 56062
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=18CC; u16=6348
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db06
+  name: Unknown DID 0xDB06
+  did: 56070
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db08
+  name: Unknown DID 0xDB08
+  did: 56072
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db09
+  name: Unknown DID 0xDB09
+  did: 56073
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0000; u16=0
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db0e
+  name: Unknown DID 0xDB0E
+  did: 56078
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=1FA0; u16=8096
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db13
+  name: Unknown DID 0xDB13
+  did: 56083
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db14
+  name: Unknown DID 0xDB14
+  did: 56084
+  category: unknown
+  description: Unverified UDS DID (24B). Observed hex=000000000000000000000000004DFFD0000CDD3B000D1DB2;
+    ascii='M;'
+  scaling:
+    kind: raw_hex
+    byte_length: 24
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db15
+  name: Unknown DID 0xDB15
+  did: 56085
+  category: unknown
+  description: Unverified UDS DID (10B). Observed hex=FF9CFFDBFF6A000D0000; ascii='j'
+  scaling:
+    kind: raw_hex
+    byte_length: 10
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db16
+  name: Unknown DID 0xDB16
+  did: 56086
+  category: unknown
+  description: Unverified UDS DID (8B). Observed hex=0547FF6600E1FE9B; ascii='Gf'
+  scaling:
+    kind: raw_hex
+    byte_length: 8
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db18
+  name: Unknown DID 0xDB18
+  did: 56088
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=019A000000
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db19
+  name: Unknown DID 0xDB19
+  did: 56089
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=0139; u16=313; ascii='9'
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1a
+  name: Unknown DID 0xDB1A
+  did: 56090
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=0000000000
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1b
+  name: Unknown DID 0xDB1B
+  did: 56091
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=000000115E; ascii='^'
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1c
+  name: Unknown DID 0xDB1C
+  did: 56092
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=FFFFFFFF; u32=4294967295
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1e
+  name: Unknown DID 0xDB1E
+  did: 56094
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=000038B4; u32=14516; ascii='8'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1f
+  name: Unknown DID 0xDB1F
+  did: 56095
+  category: unknown
+  description: Unverified UDS DID (2B). Observed hex=10C6; u16=4294
+  scaling:
+    kind: linear
+    byte_length: 2
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbe0
+  name: Unknown DID 0xDBE0
+  did: 56288
+  category: unknown
+  description: Unverified UDS DID (6B). Observed hex=044804480448; ascii='HHH'
+  scaling:
+    kind: raw_hex
+    byte_length: 6
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbe1
+  name: Unknown DID 0xDBE1
+  did: 56289
+  category: unknown
+  description: Unverified UDS DID (36B). Observed hex=00720014FFF900700011FFFC005D0010FFFB005BFFFFFFF1006F001EFFF8000000000000;
+    ascii='rp][o'
+  scaling:
+    kind: raw_hex
+    byte_length: 36
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbe2
+  name: Unknown DID 0xDBE2
+  did: 56290
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=1F; u8=31
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbe4
+  name: Unknown DID 0xDBE4
+  did: 56292
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbf0
+  name: Unknown DID 0xDBF0
+  did: 56304
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbf2
+  name: Unknown DID 0xDBF2
+  did: 56306
+  category: unknown
+  description: Unverified UDS DID (24B). Observed hex=58313230205932204D204657444850206F434153204D3236;
+    ascii='X120 Y2 M FWDHP oCAS M26'
+  scaling:
+    kind: raw_hex
+    byte_length: 24
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dbf3
+  name: Unknown DID 0xDBF3
+  did: 56307
+  category: unknown
+  description: Unverified UDS DID (24B). Observed hex=58313230205932204D204657444850206F434153204D3236;
+    ascii='X120 Y2 M FWDHP oCAS M26'
+  scaling:
+    kind: raw_hex
+    byte_length: 24
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd00
+  name: Unknown DID 0xDD00
+  did: 56576
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=697EB07A; u32=1769910394; ascii='i~z'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd01
+  name: Unknown DID 0xDD01
+  did: 56577
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00063A12; u32=408082; ascii=':'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd02
+  name: Unknown DID 0xDD02
+  did: 56578
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=38; u8=56; ascii='8'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd05
+  name: Unknown DID 0xDD05
+  did: 56581
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=31; u8=49; ascii='1'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd06
+  name: Unknown DID 0xDD06
+  did: 56582
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=C7; u8=199/s8=-57
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_f41c
+  name: Unknown DID 0xF41C
+  did: 62492
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=06; u8=6
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_f424
+  name: Unknown DID 0xF424
+  did: 62500
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=15B300D0; u32=364052688
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15

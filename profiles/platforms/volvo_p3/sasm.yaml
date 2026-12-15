@@ -2,29 +2,181 @@ id: sasm
 name: Steering Angle Sensor Module (SASM)
 role: Steering wheel angle & rotation speed sensor (DSTC / ESC)
 bus: hs_can
-tx_id: 0x797
-rx_id: 0x79F
+tx_id: 1943
+rx_id: 1951
 supports_obd2: false
 supports_uds: true
 supports_multi_did: false
 max_dids_per_request: 1
 inherit_obd2_base: false
-identification_dids: [0xF188, 0xF191]
+identification_dids:
+- 61824
+- 61832
+- 61836
+- 61841
 verified: true
 source: Auto-discovered live on Volvo P3
 notes: HW 6G9N-14C308-CF, SW 6G9N-14C309-AD
 signals:
-  - id: software_number
-    name: Software Number
-    did: 0xF188
-    category: identification
-    scaling: { kind: ascii, byte_length: 14 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
-  - id: hardware_number
-    name: Hardware Number
-    did: 0xF191
-    category: identification
-    scaling: { kind: ascii, byte_length: 14 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
+- id: software_number
+  name: Software Number
+  did: 61832
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 14
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: hardware_number
+  name: Hardware Number
+  did: 61841
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 14
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: boot_software_id
+  name: Boot Software Identification
+  did: 61824
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 22
+  verified: true
+  source: 'ISO 14229-1 (live verified on P3: CGS-S12DG128b-5.04.03)'
+- id: ecu_serial_number
+  name: ECU Serial Number
+  did: 61836
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 12
+  verified: true
+  source: 'ISO 14229-1 (live verified on P3: 070531021901)'
+- id: odometer_km
+  name: Odometer
+  did: 56577
+  unit: km
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 3
+    scale: 1.0
+    offset: 0.0
+    decimals: 0
+  verified: true
+  source: 'Volvo P3 UDS 0x22 0xDD01 (live verified: 408078 km)'
+- id: global_real_time_s
+  name: Global Real Time
+  did: 56576
+  unit: s
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD00 (live verified)
+- id: supply_voltage_v
+  name: Module Supply Voltage
+  did: 53521
+  unit: V
+  category: electrical
+  scaling:
+    kind: linear
+    scale: 0.1
+    decimals: 1
+  verified: true
+  source: Volvo P3 UDS 0x22 0xD111 (live verified)
+- id: unknown_did_d100
+  name: Unknown DID 0xD100
+  did: 53504
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d10e
+  name: Unknown DID 0xD10E
+  did: 53518
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=04070F0607
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d111
+  name: Unknown DID 0xD111
+  did: 53521
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=8B; u8=139/s8=-117
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd00
+  name: Unknown DID 0xDD00
+  did: 56576
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=697EB260; u32=1769910880; ascii='i~`'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd01
+  name: Unknown DID 0xDD01
+  did: 56577
+  category: unknown
+  description: Unverified UDS DID (3B). Observed hex=063A12; ascii=':'
+  scaling:
+    kind: raw_hex
+    byte_length: 3
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd02
+  name: Unknown DID 0xDD02
+  did: 56578
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=37; u8=55; ascii='7'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd04
+  name: Unknown DID 0xDD04
+  did: 56580
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=3A; u8=58; ascii=':'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd05
+  name: Unknown DID 0xDD05
+  did: 56581
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=32; u8=50; ascii='2'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd06
+  name: Unknown DID 0xDD06
+  did: 56582
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=C7; u8=199/s8=-57
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15

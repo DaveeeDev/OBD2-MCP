@@ -2,36 +2,223 @@ id: cem
 name: Central Electronic Module (CEM)
 role: Central electronics & CAN gateway
 bus: hs_can
-tx_id: 0x726
-rx_id: 0x72E
+tx_id: 1830
+rx_id: 1838
 supports_obd2: false
 supports_uds: true
 supports_multi_did: false
 max_dids_per_request: 1
 inherit_obd2_base: false
-identification_dids: [0xF190, 0xF188, 0xF191]
+identification_dids:
+- 61840
+- 61832
+- 61841
 verified: true
 source: Auto-discovered live on Volvo P3
 notes: HW 7G9T-14C256-FA, SW 1A11-11A111-AA11
 signals:
-  - id: vin
-    name: Vehicle Identification Number (VIN)
-    did: 0xF190
-    category: identification
-    scaling: { kind: ascii, byte_length: 17 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
-  - id: software_number
-    name: Software Number
-    did: 0xF188
-    category: identification
-    scaling: { kind: ascii, byte_length: 16 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
-  - id: hardware_number
-    name: Hardware Number
-    did: 0xF191
-    category: identification
-    scaling: { kind: ascii, byte_length: 14 }
-    verified: true
-    source: ISO 14229-1 (live verified on P3)
+- id: vin
+  name: Vehicle Identification Number (VIN)
+  did: 61840
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 17
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: software_number
+  name: Software Number
+  did: 61832
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 16
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: hardware_number
+  name: Hardware Number
+  did: 61841
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 14
+  verified: true
+  source: ISO 14229-1 (live verified on P3)
+- id: odometer_km
+  name: Odometer
+  did: 56577
+  unit: km
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 3
+    scale: 1.0
+    offset: 0.0
+    decimals: 0
+  verified: true
+  source: 'Volvo P3 UDS 0x22 0xDD01 (live verified: 408078 km)'
+- id: global_real_time_s
+  name: Global Real Time
+  did: 56576
+  unit: s
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD00 (live verified)
+- id: ambient_air_temp_c
+  name: Ambient Air Temperature
+  did: 56581
+  unit: °C
+  category: environment
+  scaling:
+    kind: linear
+    offset: -40.0
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD05 (live verified)
+- id: unknown_did_0202
+  name: Unknown DID 0x0202
+  did: 514
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d100
+  name: Unknown DID 0xD100
+  did: 53504
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d10e
+  name: Unknown DID 0xD10E
+  did: 53518
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=0408070604
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d112
+  name: Unknown DID 0xD112
+  did: 53522
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=AF; u8=175/s8=-81
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d12b
+  name: Unknown DID 0xD12B
+  did: 53547
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00FF8000; u32=16744448
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d134
+  name: Unknown DID 0xD134
+  did: 53556
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd00
+  name: Unknown DID 0xDD00
+  did: 56576
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=697EB0F6; u32=1769910518; ascii='i~'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd01
+  name: Unknown DID 0xDD01
+  did: 56577
+  category: unknown
+  description: Unverified UDS DID (3B). Observed hex=063A12; ascii=':'
+  scaling:
+    kind: raw_hex
+    byte_length: 3
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd02
+  name: Unknown DID 0xDD02
+  did: 56578
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=38; u8=56; ascii='8'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd03
+  name: Unknown DID 0xDD03
+  did: 56579
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd04
+  name: Unknown DID 0xDD04
+  did: 56580
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=39; u8=57; ascii='9'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd05
+  name: Unknown DID 0xDD05
+  did: 56581
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=31; u8=49; ascii='1'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd06
+  name: Unknown DID 0xDD06
+  did: 56582
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=C7; u8=199/s8=-57
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd84
+  name: Unknown DID 0xDD84
+  did: 56708
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=00000000; u32=0
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15

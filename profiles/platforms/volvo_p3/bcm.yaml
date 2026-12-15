@@ -2,15 +2,152 @@ id: bcm
 name: Brake Control Module (BCM)
 role: ABS / DSTC / brake pressure
 bus: hs_can
-tx_id: 0x760
-rx_id: 0x768
+tx_id: 1888
+rx_id: 1896
 supports_obd2: false
 supports_uds: true
 supports_multi_did: false
 max_dids_per_request: 1
 inherit_obd2_base: false
-identification_dids: []
+identification_dids:
+- 61836
 verified: true
 source: Auto-discovered live on Volvo P3
-notes: Responded to UDS 0x3E; ID DIDs 0xF187/F188/F191 returned NRC 0x31
-signals: []
+notes: Responded to UDS 0x3E and 0x22 0xF18C (SN 000005022870); ID DIDs 0xF187/F188/F191
+  returned NRC 0x31
+signals:
+- id: ecu_serial_number
+  name: ECU Serial Number
+  did: 61836
+  category: identification
+  scaling:
+    kind: ascii
+    byte_length: 12
+  verified: true
+  source: 'ISO 14229-1 (live verified on P3: 000005022870)'
+- id: odometer_km
+  name: Odometer
+  did: 56577
+  unit: km
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 3
+    scale: 1.0
+    offset: 0.0
+    decimals: 0
+  verified: true
+  source: 'Volvo P3 UDS 0x22 0xDD01 (live verified: 408078 km)'
+- id: global_real_time_s
+  name: Global Real Time
+  did: 56576
+  unit: s
+  category: vehicle
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD00 (live verified)
+- id: ambient_air_temp_c
+  name: Ambient Air Temperature
+  did: 56581
+  unit: °C
+  category: environment
+  scaling:
+    kind: linear
+    offset: -40.0
+    decimals: 0
+  verified: true
+  source: Volvo P3 UDS 0x22 0xDD05 (live verified)
+- id: unknown_did_0202
+  name: Unknown DID 0x0202
+  did: 514
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d100
+  name: Unknown DID 0xD100
+  did: 53504
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=01; u8=1
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d10e
+  name: Unknown DID 0xD10E
+  did: 53518
+  category: unknown
+  description: Unverified UDS DID (5B). Observed hex=0405040201
+  scaling:
+    kind: raw_hex
+    byte_length: 5
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_d902
+  name: Unknown DID 0xD902
+  did: 55554
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=00; u8=0
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd00
+  name: Unknown DID 0xDD00
+  did: 56576
+  category: unknown
+  description: Unverified UDS DID (4B). Observed hex=697EB170; u32=1769910640; ascii='i~p'
+  scaling:
+    kind: linear
+    byte_length: 4
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd01
+  name: Unknown DID 0xDD01
+  did: 56577
+  category: unknown
+  description: Unverified UDS DID (3B). Observed hex=063A12; ascii=':'
+  scaling:
+    kind: raw_hex
+    byte_length: 3
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd02
+  name: Unknown DID 0xDD02
+  did: 56578
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=38; u8=56; ascii='8'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd05
+  name: Unknown DID 0xDD05
+  did: 56581
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=32; u8=50; ascii='2'
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
+- id: unknown_did_dd06
+  name: Unknown DID 0xDD06
+  did: 56582
+  category: unknown
+  description: Unverified UDS DID (1B). Observed hex=C7; u8=199/s8=-57
+  scaling:
+    kind: linear
+    decimals: 0
+  verified: false
+  source: live_uds_discovery_2026-12-15
