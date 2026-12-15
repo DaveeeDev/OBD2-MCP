@@ -78,7 +78,7 @@ class Obd2Client:
         )
         if len(raw) < 2 or raw[1] != pid:
             raise ValueError(
-                f"Unerwartete OBD II Mode 0x01 Antwort für PID 0x{pid:02X}: {raw.hex().upper()}"
+                f"Unexpected OBD II Mode 0x01 response for PID 0x{pid:02X}: {raw.hex().upper()}"
             )
         return ObdPidResponse(
             pid=pid,
@@ -144,7 +144,7 @@ class Obd2Client:
         )
         if len(raw) < 3 or raw[1] != pid:
             raise ValueError(
-                f"Unerwartete OBD II Mode 0x02 Antwort für PID 0x{pid:02X}: {raw.hex().upper()}"
+                f"Unexpected OBD II Mode 0x02 response for PID 0x{pid:02X}: {raw.hex().upper()}"
             )
         return ObdPidResponse(
             pid=pid,

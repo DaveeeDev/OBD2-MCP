@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
+from obd_mcp.profiles.scaling import decode_signal
 from obd_mcp.protocol.dtc import decode_dtc_2bytes, decode_uds_dtc_status
 from obd_mcp.protocol.nrc import raise_if_negative_response
 from obd_mcp.safety.firewall import SafetyFirewall
 from obd_mcp.transport.base import IsoTpRequest, TransportAdapter
+
+if TYPE_CHECKING:
+    from obd_mcp.profiles.schema import SignalDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +142,7 @@ class UdsClient:
         )
         if len(raw) < 3 or ((raw[1] << 8) | raw[2]) != did:
             raise ValueError(
-                f"Unerwartete UDS 0x22 Antwort für DID 0x{did:04X}: {raw.hex().upper()}"
+                f"Unexpected UDS 0x22 response for DID 0x{did:04X}: {raw.hex().upper()}"
             )
         return UdsDidResponse(
             did=did,
@@ -364,3 +369,80 @@ class UdsClient:
             clear_authorized=clear_authorized,
         )
         return raw.hex().upper()
+
+
+def parse_dtc_snapshot_record(
+    body: bytes,
+    known_signals: list[SignalDefinition] | None = None,
+) -> dict[str, object]:
+    """Parse an ISO 14229-1 0x19 0x04 DTCSnapshotRecord header and any profile-known DIDs."""
+    if len(body) < 2:
+        return {"raw_hex": body.hex().upper()}
+
+    record_number = body[0]
+    did_count = body[1]
+    sig_by_did: dict[int, SignalDefinition] = {}
+    if known_signals:
+        for sig in known_signals:
+            if sig.protocol == "uds" and sig.did is not None and sig.did not in sig_by_did:
+                sig_by_did[sig.did] = sig
+
+    decoded_dids: list[dict[str, object]] = []
+    pos = 2
+    for _ in range(did_count):
+        if pos + 2 > len(body):
+            break
+        did = (body[pos] << 8) | body[pos + 1]
+        pos += 2
+        matched_sig = sig_by_did.get(did)
+        if matched_sig is None:
+            # Snapshot DIDs carry no inline length; stop cleanly when encountering an unknown DID.
+            return {
+                "record_number": f"0x{record_number:02X}",
+                "did_count": did_count,
+                "decoded_dids": decoded_dids,
+                "next_unknown_did": f"0x{did:04X}",
+                "unparsed_tail_hex": body[pos - 2 :].hex().upper(),
+            }
+        required_len = matched_sig.scaling.byte_offset + matched_sig.scaling.byte_length
+        if pos + required_len > len(body):
+            return {
+                "record_number": f"0x{record_number:02X}",
+                "did_count": did_count,
+                "decoded_dids": decoded_dids,
+                "unparsed_tail_hex": body[pos - 2 :].hex().upper(),
+            }
+        chunk = body[pos : pos + required_len]
+        pos += required_len
+        decoded_dids.append(
+            {
+                "did": f"0x{did:04X}",
+                "signal_id": matched_sig.id,
+                "name": matched_sig.name,
+                "value": decode_signal(chunk, matched_sig.scaling),
+                "unit": matched_sig.unit,
+                "raw_hex": chunk.hex().upper(),
+            }
+        )
+
+    result: dict[str, object] = {
+        "record_number": f"0x{record_number:02X}",
+        "did_count": did_count,
+        "decoded_dids": decoded_dids,
+    }
+    if pos < len(body):
+        result["unparsed_tail_hex"] = body[pos:].hex().upper()
+    return result
+
+
+def parse_dtc_extended_data_record(body: bytes) -> dict[str, object]:
+    """Parse an ISO 14229-1 0x19 0x06 DTCExtendedDataRecord header and payload bytes."""
+    if not body:
+        return {"raw_hex": ""}
+    record_number = body[0]
+    payload = body[1:]
+    return {
+        "record_number": f"0x{record_number:02X}",
+        "payload_hex": payload.hex().upper(),
+        "byte_values": list(payload),
+    }

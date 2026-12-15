@@ -58,7 +58,7 @@ class SocketCanTransport(TransportAdapter):
         af_can = getattr(socket, "AF_CAN", None)
         can_raw = getattr(socket, "CAN_RAW", None)
         if af_can is None or can_raw is None:
-            raise AdapterDisconnectedError("SocketCAN (AF_CAN) wird auf diesem Betriebssystem nicht unterstützt.")
+            raise AdapterDisconnectedError("SocketCAN (AF_CAN) is not supported on this OS.")
         sock = socket.socket(af_can, socket.SOCK_RAW, can_raw)
         try:
             sock.bind((iface,))
@@ -66,7 +66,7 @@ class SocketCanTransport(TransportAdapter):
         except OSError as exc:
             sock.close()
             raise AdapterDisconnectedError(
-                f"SocketCAN-Interface '{iface}' konnte nicht geöffnet werden: {exc}"
+                f"Failed to open SocketCAN interface '{iface}': {exc}"
             ) from exc
         return sock
 
@@ -77,7 +77,7 @@ class SocketCanTransport(TransportAdapter):
             try:
                 self._sockets["ms_can"] = self._open_interface(self._config.ms_can_interface)
             except AdapterDisconnectedError as exc:
-                self._degraded_reason = f"MS-CAN Interface nicht verfügbar: {exc.message}"
+                self._degraded_reason = f"MS-CAN interface unavailable: {exc.message}"
 
     def close(self) -> None:
         for sock in list(self._sockets.values()):
@@ -118,7 +118,7 @@ class SocketCanTransport(TransportAdapter):
                 )
         if self._degraded_reason:
             notes.append(self._degraded_reason)
-        notes.append("SocketCAN liest keine Batteriespannung (VBatt); Fahrzeugstatus per CAN-Abfrage prüfen.")
+        notes.append("SocketCAN does not read battery voltage (VBatt); check vehicle state via CAN query.")
         return AdapterStatus(
             backend=self.backend_name,
             state=ConnectionState.ADAPTER_READY_NO_VEHICLE,
@@ -165,7 +165,7 @@ class SocketCanTransport(TransportAdapter):
         if request.bus not in self._sockets:
             self.open()
         if request.bus not in self._sockets:
-            raise AdapterDisconnectedError(f"SocketCAN Bus '{request.bus}' nicht verfügbar.")
+            raise AdapterDisconnectedError(f"SocketCAN bus '{request.bus}' unavailable.")
 
         sock = self._sockets[request.bus]
         self._drain_rx(sock)
@@ -183,7 +183,7 @@ class SocketCanTransport(TransportAdapter):
             sock.send(_pack_can_frame(request.tx_id, ff, extended=request.extended_addressing))
             fc = self._recv_matching(sock, request.rx_id, deadline)
             if fc is None or (fc[0] & 0xF0) != 0x30:
-                raise ProtocolTimeoutError("Kein ISO-TP Flow-Control-Frame vom Steuergerät erhalten.")
+                raise ProtocolTimeoutError("No ISO-TP flow-control frame received from ECU.")
             st_min_ms = fc[2] if len(fc) >= 3 and fc[2] <= 0x7F else 0
             offset = 6
             seq = 1
@@ -223,10 +223,10 @@ class SocketCanTransport(TransportAdapter):
             while len(assembled) < total_len:
                 cf_rx = self._recv_matching(sock, request.rx_id, deadline)
                 if cf_rx is None:
-                    raise ProtocolTimeoutError("ISO-TP Multi-Frame-Empfang abgebrochen (Timeout).")
+                    raise ProtocolTimeoutError("ISO-TP multi-frame reception aborted (timeout).")
                 if ((cf_rx[0] & 0xF0) >> 4) != 0x2 or (cf_rx[0] & 0x0F) != expected_seq:
                     raise ProtocolTimeoutError(
-                        f"Ungültige ISO-TP Sequenznummer erhalten (erwartet {expected_seq}, erhalten 0x{cf_rx[0]:02X})."
+                        f"Invalid ISO-TP sequence number received (expected {expected_seq}, got 0x{cf_rx[0]:02X})."
                     )
                 assembled.extend(cf_rx[1:])
                 expected_seq = (expected_seq + 1) & 0x0F

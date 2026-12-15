@@ -178,18 +178,21 @@ def create_mcp_server(service: DiagnosticService) -> FastMCP:
     @mcp.tool(
         annotations=READ_ONLY_ANNOTATIONS,
         description=(
-            "List all available live signals (PIDs/DIDs, unit, category, verification status) "
-            "per ECU. Set `probe_live_obd_pids=True` to check which PIDs the connected vehicle supports."
+            "List configured signals for one or all ECUs (defaults to `include_unverified=False` "
+            "to keep output concise; pass `include_unverified=True` to include unverified DIDs). "
+            "Set `probe_live_obd_pids=True` to check which PIDs the connected vehicle supports."
         ),
     )
     def list_available_signals(
         ecu_id: str | None = None,
         probe_live_obd_pids: bool = False,
+        include_unverified: bool = False,
     ) -> dict[str, object]:
         return _run_safe(
             lambda: service.list_available_signals(
                 ecu_id=ecu_id,
                 probe_live_obd_pids=probe_live_obd_pids,
+                include_unverified=include_unverified,
             )
         )
 
@@ -387,6 +390,23 @@ def create_mcp_server(service: DiagnosticService) -> FastMCP:
             open_world_hint=False,
         ),
         description=(
+            "Batch add/update up to 256 read-only UDS 0x22 signals in the active ECU's platform "
+            "YAML with a single write and hot-reload. Each entry accepts the same keys as "
+            "`add_ecu_signal` (`signal_id`, `name`, `did`, `scaling_kind`, `byte_length`, etc.). "
+            "Refuses edits to `profiles/base/`."
+        ),
+    )
+    def add_ecu_signals_batch(ecu_id: str, signals: list[dict[str, object]]) -> dict[str, object]:
+        return _run_safe(lambda: service.add_ecu_signals_batch(ecu_id=ecu_id, signals=signals))
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+        description=(
             "Add manufacturer-specific DTC descriptions (e.g. {'P1234': '...'}) directly to "
             "the active platform's `platform.yaml` (`dtcs:`) and hot-reload. Refuses edits to "
             "`profiles/base/`."
@@ -394,6 +414,22 @@ def create_mcp_server(service: DiagnosticService) -> FastMCP:
     )
     def add_platform_dtcs(dtcs: dict[str, str]) -> dict[str, object]:
         return _run_safe(lambda: service.add_platform_dtcs(dtcs=dtcs))
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+        description=(
+            "Add a UDS 0x22 identification DID (e.g. '0xF180', '0xF18C') to the active ECU's "
+            "platform YAML (`identification_dids:`) and hot-reload so `read_ecu_info` includes it. "
+            "Refuses edits to `profiles/base/`."
+        ),
+    )
+    def add_ecu_identification_did(ecu_id: str, did: str) -> dict[str, object]:
+        return _run_safe(lambda: service.add_ecu_identification_did(ecu_id=ecu_id, did=did))
 
     @mcp.tool(
         annotations=READ_ONLY_ANNOTATIONS,

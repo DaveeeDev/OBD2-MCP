@@ -98,13 +98,13 @@ def calculate_sampling_plan(
 ) -> SamplingPlan:
     """Compute a guaranteed bus-safe sampling rate and duration respecting all hard caps."""
     if not signals:
-        raise ValueError("Mindestens ein Signal muss für die Aufzeichnung angegeben werden.")
+        raise ValueError("At least one signal must be specified for recording.")
     if len(signals) > HARD_MAX_SIGNALS:
         raise ValueError(
-            f"Zu viele Signale ({len(signals)}). Festes Server-Limit: maximal {HARD_MAX_SIGNALS} Signale gleichzeitig."
+            f"Too many signals ({len(signals)}). Hard server limit: max {HARD_MAX_SIGNALS} signals per request."
         )
     if requested_hz <= 0 or requested_duration_sec <= 0:
-        raise ValueError("Frequenz (hz) und Dauer (duration_sec) müssen größer als 0 sein.")
+        raise ValueError("Frequency (hz) and duration (duration_sec) must be greater than 0.")
 
     is_hs = bus.baudrate >= 250_000
     hard_max_hz = HARD_MAX_HZ_HS_CAN if is_hs else HARD_MAX_HZ_MS_CAN
@@ -133,13 +133,13 @@ def calculate_sampling_plan(
     effective_hz = requested_hz
     if effective_hz > hard_max_hz:
         clamp_reasons.append(
-            f"Frequenz auf festes Bus-Hard-Cap gekappt ({hard_max_hz:.1f} Hz für {bus.id})."
+            f"Frequency clamped to hard bus cap ({hard_max_hz:.1f} Hz for {bus.id})."
         )
         effective_hz = hard_max_hz
     if effective_hz > budget_max_hz:
         clamp_reasons.append(
-            f"Frequenz auf Bus-Budget gekappt ({budget_max_hz:.2f} Hz bei "
-            f"{requests_per_sample} Req/Sample und max. {effective_req_budget:.0f} Req/s)."
+            f"Frequency clamped to bus budget ({budget_max_hz:.2f} Hz for "
+            f"{requests_per_sample} req/sample and max {effective_req_budget:.0f} req/s)."
         )
         effective_hz = budget_max_hz
     effective_hz = max(MIN_POLL_HZ, effective_hz)
@@ -147,7 +147,7 @@ def calculate_sampling_plan(
     effective_duration = requested_duration_sec
     if effective_duration > HARD_MAX_DURATION_SEC:
         clamp_reasons.append(
-            f"Dauer auf festes Server-Hard-Cap gekappt ({HARD_MAX_DURATION_SEC:.0f} s)."
+            f"Duration clamped to hard server cap ({HARD_MAX_DURATION_SEC:.0f} s)."
         )
         effective_duration = HARD_MAX_DURATION_SEC
 
@@ -471,8 +471,8 @@ class SignalRecorder:
             "summary": summary,
             "warnings": error_notes,
             "hint": (
-                "Für volle Detailauflösung eines kritischen Zeitfensters (z. B. rund um ein "
-                f"Drehzahl-Schwanken) nutze `query_recording(recording_id='{recording_id}', "
+                "For full-resolution inspection of a critical time window (e.g. around an "
+                f"RPM fluctuation), call `query_recording(recording_id='{recording_id}', "
                 "start_sec=..., end_sec=...)`."
             ),
         }
@@ -489,12 +489,12 @@ class SignalRecorder:
         """Slice a stored recording by time window at full or bounded resolution."""
         # Prevent path traversal via recording_id
         if "/" in recording_id or "\\" in recording_id or ".." in recording_id:
-            raise ValueError(f"Ungültige recording_id: {recording_id!r}")
+            raise ValueError(f"Invalid recording_id: {recording_id!r}")
 
         csv_path = self._recordings_dir / f"{recording_id}.csv"
         meta_path = self._recordings_dir / f"{recording_id}.meta.json"
         if not csv_path.is_file() or not meta_path.is_file():
-            raise FileNotFoundError(f"Aufzeichnung '{recording_id}' nicht gefunden.")
+            raise FileNotFoundError(f"Recording '{recording_id}' not found.")
 
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         available_signals: list[str] = list(meta.get("signals", []))
@@ -502,8 +502,8 @@ class SignalRecorder:
         unknown = [s for s in selected_signals if s not in available_signals]
         if unknown:
             raise ValueError(
-                f"Unbekannte Signale in Aufzeichnung '{recording_id}': {', '.join(unknown)}. "
-                f"Verfügbar: {', '.join(available_signals)}"
+                f"Unknown signals in recording '{recording_id}': {', '.join(unknown)}. "
+                f"Available: {', '.join(available_signals)}"
             )
 
         capped_points = max(1, min(max_points, MAX_QUERY_POINTS))
@@ -541,5 +541,7 @@ class SignalRecorder:
             "units": {s: meta.get("units", {}).get(s, "") for s in selected_signals},
             "returned_points": len(matched),
             "downsampled": downsampled,
+            "clamped": max_points > MAX_QUERY_POINTS,
+            "max_points_applied": capped_points,
             "samples": matched,
         }

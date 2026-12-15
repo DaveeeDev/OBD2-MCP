@@ -15,7 +15,7 @@ def decode_signal(raw: bytes, spec: ScalingSpec) -> float | int | str | bool:
     end = spec.byte_offset + spec.byte_length
     if len(raw) < end:
         raise ValueError(
-            f"Payload zu kurz für Dekodierung: erwartet mindestens {end} Bytes, erhalten {len(raw)}."
+            f"Payload too short for decoding: expected at least {end} bytes, got {len(raw)}."
         )
 
     chunk = raw[spec.byte_offset : end]

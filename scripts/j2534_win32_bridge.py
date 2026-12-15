@@ -176,9 +176,9 @@ class Win32J2534Session:
                         self._protocols["ms_can"] = PROTOCOL_ISO15765_PS
                     else:
                         dll.PassThruDisconnect(ms_ch.value)
-                        degraded = "MS-CAN Pin-Switching (3/11) nicht unterstützt — HS-CAN-only"
+                        degraded = "MS-CAN pin switching (3/11) not supported — HS-CAN-only"
                 else:
-                    degraded = f"MS-CAN nicht unterstützt (rc={rc_ms}) — HS-CAN-only"
+                    degraded = f"MS-CAN not supported (rc={rc_ms}) — HS-CAN-only"
 
             return {
                 "active_buses": sorted(self._channels),
@@ -209,7 +209,7 @@ class Win32J2534Session:
 
         if method == "transact":
             if self._dll is None or self._device_id is None:
-                raise RuntimeError("Adapter nicht geöffnet")
+                raise RuntimeError("Adapter not opened")
             bus = str(params["bus"])
             tx_id = int(params["tx_id"])
             rx_id = int(params["rx_id"])
@@ -217,7 +217,7 @@ class Win32J2534Session:
             timeout_ms = int(params.get("timeout_ms", 1000))
             extended = bool(params.get("extended_addressing", False))
             if bus not in self._channels:
-                raise RuntimeError(f"Bus '{bus}' nicht geöffnet")
+                raise RuntimeError(f"Bus '{bus}' not opened")
 
             ch = self._channels[bus]
             proto = self._protocols[bus]

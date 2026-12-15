@@ -391,7 +391,7 @@ class J2534NativeTransport(TransportAdapter):
         )
         if rc != STATUS_NOERROR:
             raise AdapterDisconnectedError(
-                f"ISO-15765 Flow-Control-Filter für 0x{tx_id:X}/0x{rx_id:X} fehlgeschlagen: "
+                f"ISO 15765 flow-control filter for 0x{tx_id:X}/0x{rx_id:X} failed: "
                 f"{describe_j2534_error(rc)}"
             )
         self._filters[key] = int(filter_id.value)
@@ -401,8 +401,8 @@ class J2534NativeTransport(TransportAdapter):
             self.open()
         if self._lib is None or request.bus not in self._channels:
             raise AdapterDisconnectedError(
-                f"Bus '{request.bus}' ist über nativen J2534-Treiber nicht geöffnet "
-                f"(aktive Busse: {sorted(self._channels)})."
+                f"Bus '{request.bus}' is not open on native J2534 driver "
+                f"(active buses: {sorted(self._channels)})."
             )
 
         self._ensure_flow_control_filter(

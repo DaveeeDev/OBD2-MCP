@@ -75,6 +75,8 @@ async def test_mcp_read_only_tools_and_hidden_clear_dtcs_by_default(tmp_path: Pa
             "read_uds_did",
             "discover_uds_dids",
             "add_ecu_signal",
+            "add_ecu_signals_batch",
+            "add_ecu_identification_did",
             "add_platform_dtcs",
             "list_available_signals",
             "read_snapshot",
@@ -109,6 +111,8 @@ async def test_mcp_read_only_tools_and_hidden_clear_dtcs_by_default(tmp_path: Pa
                     "save_discovered_profile",
                     "switch_vehicle_profile",
                     "add_ecu_signal",
+                    "add_ecu_signals_batch",
+                    "add_ecu_identification_did",
                     "add_platform_dtcs",
                     "stop_diagnostic_action",
                     "emergency_stop_all",
@@ -467,3 +471,127 @@ def test_transport_factory_supports_native_and_dll_bridge_switching(tmp_path: Pa
         project_root=PROJECT_ROOT,
     )
     assert isinstance(can, SocketCanTransport)
+
+
+def test_parse_dtc_snapshot_and_extended_data() -> None:
+    from obd_mcp.profiles.schema import ScalingSpec, SignalDefinition
+    from obd_mcp.protocol.uds import parse_dtc_extended_data_record, parse_dtc_snapshot_record
+
+    known = [
+        SignalDefinition(
+            id="batt_v",
+            name="Battery Voltage",
+            did=0xDD01,
+            unit="V",
+            scaling=ScalingSpec(kind="linear", byte_length=2, scale=0.01),
+        )
+    ]
+    # Record 0x10, 2 DIDs: 0xDD01 (0x04B0 = 1200 -> 12.0 V), then unknown 0xDD02
+    snap_body = bytes.fromhex("1002DD0104B0DD022F")
+    parsed_snap = parse_dtc_snapshot_record(snap_body, known)
+    assert parsed_snap["record_number"] == "0x10"
+    assert parsed_snap["did_count"] == 2
+    decoded = parsed_snap["decoded_dids"]
+    assert isinstance(decoded, list) and len(decoded) == 1
+    assert decoded[0]["signal_id"] == "batt_v"
+    assert decoded[0]["value"] == 12.0
+    assert parsed_snap["next_unknown_did"] == "0xDD02"
+    assert parsed_snap["unparsed_tail_hex"] == "DD022F"
+
+    ext_parsed = parse_dtc_extended_data_record(bytes.fromhex("01030203"))
+    assert ext_parsed["record_number"] == "0x01"
+    assert ext_parsed["payload_hex"] == "030203"
+    assert ext_parsed["byte_values"] == [3, 2, 3]
+
+
+def test_add_ecu_identification_did_refuses_base_and_saves_custom(tmp_path: Path) -> None:
+    import shutil
+
+    shutil.copytree(PROJECT_ROOT / "profiles" / "base", tmp_path / "profiles" / "base")
+    veh_dir = tmp_path / "profiles" / "vehicles"
+    veh_dir.mkdir(parents=True)
+    shutil.copy2(PROJECT_ROOT / "profiles" / "vehicles" / "generic_obd2.yaml", veh_dir / "generic_obd2.yaml")
+
+    cfg = ServerConfig(
+        vehicle={"context_file": str(tmp_path / "vehicle_context.yaml")},  # type: ignore[arg-type]
+        safety=SafetyPolicyConfig(allow_clear_dtcs=False),
+        storage=StorageConfig(
+            logs_dir=str(tmp_path / "logs"),
+            recordings_dir=str(tmp_path / "recordings"),
+            backups_dir=str(tmp_path / "backups"),
+        ),
+    )
+    service = DiagnosticService(
+        config=cfg,
+        profile=load_vehicle_profile(veh_dir / "generic_obd2.yaml"),
+        transport=MockVehicleTransport(scenario="braking_stall_d5"),
+        project_root=tmp_path,
+    )
+    # Default profile points to profiles/base/ -> must be refused
+    with pytest.raises(ValueError, match="profiles/base/"):
+        service.add_ecu_identification_did(ecu_id="ecm", did="0xF180")
+
+    plat_dir = tmp_path / "profiles" / "platforms" / "test_plat"
+    plat_dir.mkdir(parents=True)
+    (plat_dir / "platform.yaml").write_text(
+        "id: test_plat\nname: Test Platform\n"
+        "buses:\n  - id: hs_can\n    name: HS-CAN\n    baudrate: 500000\n    obd_pins: [6, 14]\n",
+        encoding="utf-8",
+    )
+    (plat_dir / "ecm.yaml").write_text(
+        "id: ecm\nname: Engine Control Module\nbus: hs_can\n"
+        "tx_id: 0x7E0\nrx_id: 0x7E8\ninherit_obd2_base: true\n"
+        "identification_dids: [0xF190]\n",
+        encoding="utf-8",
+    )
+    veh_file = veh_dir / "test_car.yaml"
+    veh_file.write_text(
+        "id: test_car\nname: Test Car\nmake: Test\nmodel: Car\nyear: 2007\n"
+        "base_obd2: ../base/obd2_generic.yaml\n"
+        "platform: ../platforms/test_plat/platform.yaml\n"
+        "ecus:\n  - ../platforms/test_plat/ecm.yaml\n",
+        encoding="utf-8",
+    )
+    service.switch_vehicle_profile("profiles/vehicles/test_car.yaml")
+
+    res = service.add_ecu_identification_did(ecu_id="ecm", did="0xF18C")
+    assert res["status"] == "added"
+    assert res["did"] == "0xF18C"
+    assert res["did_name"] == "ecu_serial_number"
+    assert res["identification_dids"] == ["0xF190", "0xF18C"]
+
+    res_dup = service.add_ecu_identification_did(ecu_id="ecm", did="0xF18C")
+    assert res_dup["status"] == "already_present"
+
+    batch_res = service.add_ecu_signals_batch(
+        ecu_id="ecm",
+        signals=[
+            {
+                "signal_id": "big_raw_block",
+                "name": "Big Raw Block",
+                "did": "0xDB1D",
+                "scaling_kind": "raw_hex",
+                "byte_length": 128,
+                "verified": False,
+            },
+            {
+                "signal_id": "verified_test_sig",
+                "name": "Verified Test Signal",
+                "did": "0xD901",
+                "scaling_kind": "linear",
+                "byte_length": 2,
+                "verified": True,
+            },
+        ],
+    )
+    assert batch_res["added"] == 2
+
+    filtered = service.list_available_signals(ecu_id="ecm")
+    ecm_ids_default = {s["id"] for s in filtered["signals_by_ecu"]["ecm"]}  # type: ignore[index]
+    assert "verified_test_sig" in ecm_ids_default
+    assert "big_raw_block" not in ecm_ids_default
+    assert filtered["omitted_unverified_by_ecu"] == {"ecm": 1}
+
+    unfiltered = service.list_available_signals(ecu_id="ecm", include_unverified=True)
+    ecm_ids_all = {s["id"] for s in unfiltered["signals_by_ecu"]["ecm"]}  # type: ignore[index]
+    assert "big_raw_block" in ecm_ids_all

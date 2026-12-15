@@ -173,8 +173,8 @@ class SafetyFirewall:
                     target=target,
                     reason="clear_dtcs_disabled_by_config",
                     message=(
-                        "OBD Mode 0x04 (DTCs löschen) ist deaktiviert. "
-                        "Zum Aktivieren muss `safety.allow_clear_dtcs: true` in `config/server.yaml` gesetzt werden."
+                        "OBD Mode 0x04 (Clear DTCs) is disabled. "
+                        "Set `safety.allow_clear_dtcs: true` in `config/server.yaml` to enable it."
                     ),
                 )
             if not clear_authorized:
@@ -184,8 +184,8 @@ class SafetyFirewall:
                     target=target,
                     reason="clear_dtcs_missing_confirmation",
                     message=(
-                        "OBD Mode 0x04 (DTCs löschen) wurde ohne gültige Zwei-Schritt-Bestätigung "
-                        "und vorheriges Backup blockiert."
+                        "OBD Mode 0x04 (Clear DTCs) was blocked without a valid two-step confirmation "
+                        "and prior backup."
                     ),
                 )
             decision = FirewallDecision(
@@ -271,8 +271,8 @@ class SafetyFirewall:
                     target=target,
                     reason="session_subfunction_not_in_allowlist",
                     message=(
-                        f"UDS 0x10 Sub-Function 0x{sub:02X} ist nicht erlaubt "
-                        "(nur 0x01 Default und 0x03 Extended zulässig)."
+                        f"UDS 0x10 sub-function 0x{sub:02X} is not allowed "
+                        "(only 0x01 Default and 0x03 Extended are permitted)."
                     ),
                 )
             decision = FirewallDecision(
@@ -294,7 +294,7 @@ class SafetyFirewall:
                         service_id=sid,
                         target=target,
                         reason="missing_read_dtc_subfunction",
-                        message="UDS 0x19 ohne Sub-Function wurde blockiert.",
+                        message="UDS 0x19 without a sub-function was blocked.",
                     )
                 sub = payload[1] & 0x7F
                 if sub not in UDS_ALLOWED_READ_DTC_SUBFUNCTIONS:
@@ -304,7 +304,7 @@ class SafetyFirewall:
                         target=target,
                         reason="read_dtc_subfunction_not_in_allowlist",
                         message=(
-                            f"UDS 0x19 Sub-Function 0x{sub:02X} ist nicht in der Lese-Allowlist."
+                            f"UDS 0x19 sub-function 0x{sub:02X} is not in the read allowlist."
                         ),
                     )
             if sid == 0x22 and len(payload) < 3:
@@ -313,7 +313,7 @@ class SafetyFirewall:
                     service_id=sid,
                     target=target,
                     reason="invalid_read_did_payload",
-                    message="UDS 0x22 benötigt mindestens eine 2-Byte DID.",
+                    message="UDS 0x22 requires at least one 2-byte DID.",
                 )
             decision = FirewallDecision(
                 allowed=True,
@@ -334,8 +334,8 @@ class SafetyFirewall:
                     target=target,
                     reason="clear_dtcs_disabled_by_config",
                     message=(
-                        "UDS 0x14 (ClearDiagnosticInformation) ist deaktiviert. "
-                        "Zum Aktivieren muss `safety.allow_clear_dtcs: true` in `config/server.yaml` gesetzt werden."
+                        "UDS 0x14 (ClearDiagnosticInformation) is disabled. "
+                        "Set `safety.allow_clear_dtcs: true` in `config/server.yaml` to enable it."
                     ),
                 )
             if not clear_authorized:
@@ -345,8 +345,8 @@ class SafetyFirewall:
                     target=target,
                     reason="clear_dtcs_missing_confirmation",
                     message=(
-                        "UDS 0x14 (DTCs löschen) wurde ohne gültige Zwei-Schritt-Bestätigung "
-                        "und vorheriges Backup blockiert."
+                        "UDS 0x14 (Clear DTCs) was blocked without a valid two-step confirmation "
+                        "and prior backup."
                     ),
                 )
             decision = FirewallDecision(

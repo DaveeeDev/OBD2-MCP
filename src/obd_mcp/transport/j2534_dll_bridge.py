@@ -61,8 +61,8 @@ class J2534DllBridgeTransport(TransportAdapter):
             wine_bin = shutil.which(self._config.wine_binary)
             if wine_bin is None:
                 raise AdapterDisconnectedError(
-                    f"Wine-Binary '{self._config.wine_binary}' nicht gefunden. "
-                    "Siehe `docs/LINUX_DRIVER_SETUP.md` (Option B) für die DLL-Kompatibilitätsschicht."
+                    f"Wine binary '{self._config.wine_binary}' not found. "
+                    "See `docs/LINUX_DRIVER_SETUP.md` (Option B) for the DLL compatibility layer."
                 )
             script_path = Path(self._config.bridge_script)
             if not script_path.is_absolute():
@@ -157,12 +157,12 @@ class J2534DllBridgeTransport(TransportAdapter):
             parsed: dict[str, Any] = json.loads(raw_resp)
         except json.JSONDecodeError as exc:
             raise AdapterDisconnectedError(
-                f"Ungültige JSON-Antwort der J2534-DLL-Bridge: {raw_resp!r}"
+                f"Invalid JSON response from J2534 DLL bridge: {raw_resp!r}"
             ) from exc
 
         if not parsed.get("ok", False):
             err_kind = str(parsed.get("error_kind", "adapter"))
-            err_msg = str(parsed.get("error", "Unbekannter Bridge-Fehler"))
+            err_msg = str(parsed.get("error", "Unknown bridge error"))
             if err_kind == "no_vehicle":
                 raise NoVehicleResponseError(err_msg)
             if err_kind == "timeout":
@@ -242,7 +242,7 @@ class J2534DllBridgeTransport(TransportAdapter):
 
     def get_status(self) -> AdapterStatus:
         usb = probe_mongoose_usb()
-        notes: list[str] = [f"DLL-Kompatibilitätsschicht aktiv (Modus: {self._config.mode})."]
+        notes: list[str] = [f"DLL compatibility layer active (mode: {self._config.mode})."]
         if usb.permission_hint:
             notes.append(usb.permission_hint)
 

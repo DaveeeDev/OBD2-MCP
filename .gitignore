@@ -27,6 +27,7 @@ config/*.local.yaml
 logs/
 recordings/
 backups/
+featurelist.md
 *.jsonl
 *.log
 

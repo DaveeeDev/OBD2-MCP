@@ -87,11 +87,11 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
         )
         ecu = _load_yaml_model(ecu_path, EcuDefinition)
         if ecu.id in ecus_by_id:
-            raise ProfileValidationError(f"Doppelte ECU-ID '{ecu.id}' in {v_path}")
+            raise ProfileValidationError(f"Duplicate ECU ID '{ecu.id}' in {v_path}")
         if ecu.bus not in buses_by_id:
             raise ProfileValidationError(
-                f"ECU '{ecu.id}' referenziert unbekannten Bus '{ecu.bus}' "
-                f"(verfügbar: {', '.join(sorted(buses_by_id))})"
+                f"ECU '{ecu.id}' references unknown bus '{ecu.bus}' "
+                f"(available: {', '.join(sorted(buses_by_id))})"
             )
 
         merged_signals: dict[str, SignalDefinition] = {}
@@ -101,7 +101,7 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
         for ecu_sig in ecu.signals:
             if ecu_sig.id in merged_signals and not ecu.inherit_obd2_base:
                 raise ProfileValidationError(
-                    f"Doppelte Signal-ID '{ecu_sig.id}' in ECU '{ecu.id}'"
+                    f"Duplicate signal ID '{ecu_sig.id}' in ECU '{ecu.id}'"
                 )
             merged_signals[ecu_sig.id] = ecu_sig
 

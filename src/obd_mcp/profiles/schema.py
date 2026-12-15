@@ -20,8 +20,8 @@ class ScalingSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: ScalingKind = "linear"
-    byte_offset: int = Field(default=0, ge=0, le=64)
-    byte_length: int = Field(default=1, ge=1, le=64)
+    byte_offset: int = Field(default=0, ge=0, le=512)
+    byte_length: int = Field(default=1, ge=1, le=512)
     endian: Endianness = "big"
     scale: float = 1.0
     offset: float = 0.0
@@ -247,12 +247,12 @@ class VehicleProfile(BaseModel):
         key = ecu_id.lower()
         if key not in self.ecus:
             available = ", ".join(sorted(self.ecus))
-            raise KeyError(f"Unbekannte ECU '{ecu_id}'. Verfügbar im Profil: {available}")
+            raise KeyError(f"Unknown ECU '{ecu_id}'. Available in profile: {available}")
         return self.ecus[key]
 
     def get_bus(self, bus_id: str) -> BusDefinition:
         if bus_id not in self.buses:
-            raise KeyError(f"Unbekannter Bus '{bus_id}'.")
+            raise KeyError(f"Unknown bus '{bus_id}'.")
         return self.buses[bus_id]
 
     def get_signal(self, ecu_id: str, signal_id: str) -> SignalDefinition:

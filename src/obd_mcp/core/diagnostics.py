@@ -47,7 +47,11 @@ from obd_mcp.protocol.dtc import (
     lookup_dtc_description,
 )
 from obd_mcp.protocol.obd2 import Obd2Client
-from obd_mcp.protocol.uds import UdsClient
+from obd_mcp.protocol.uds import (
+    UdsClient,
+    parse_dtc_extended_data_record,
+    parse_dtc_snapshot_record,
+)
 from obd_mcp.safety.confirmation import ConfirmationGate
 from obd_mcp.safety.envelope import (
     active_test_envelope,
@@ -60,9 +64,11 @@ from obd_mcp.transport.usb_probe import probe_mongoose_usb
 
 STANDARD_ID_DID_NAMES: dict[int, str] = {
     0xF190: "vin",
+    0xF180: "boot_software_id",
     0xF187: "spare_part_number",
     0xF188: "software_number",
     0xF189: "ecu_software_version",
+    0xF18C: "ecu_serial_number",
     0xF191: "hardware_number",
 }
 
@@ -953,7 +959,7 @@ class DiagnosticService:
                 "ecu_id": ecu.id,
                 "frame_number": frame_number,
                 "available": False,
-                "note": f"ECU '{ecu.id}' unterstützt kein Standard-OBD II Mode 0x02 Freeze-Frame.",
+                "note": f"ECU '{ecu.id}' does not support standard OBD II Mode 0x02 freeze frames.",
                 "safety": read_only_envelope().model_dump(),
             }
 
@@ -975,7 +981,7 @@ class DiagnosticService:
                 "ecu_id": ecu.id,
                 "frame_number": frame_number,
                 "available": False,
-                "note": "Kein Freeze-Frame im Steuergerät gespeichert.",
+                "note": "No freeze frame stored in ECU.",
                 "safety": read_only_envelope().model_dump(),
             }
 
@@ -1057,6 +1063,7 @@ class DiagnosticService:
                 "available": len(snap_body) > 0,
                 "record_bytes_hex": snap_body.hex().upper(),
                 "raw_hex": snap_raw,
+                "parsed": parse_dtc_snapshot_record(snap_body, ecu.signals) if snap_body else None,
             }
         except (ObdError, ValueError) as exc:
             warnings.append(f"UDS 0x19 0x04 (snapshot): {exc}")
@@ -1075,6 +1082,7 @@ class DiagnosticService:
                 "available": len(ext_body) > 0,
                 "record_bytes_hex": ext_body.hex().upper(),
                 "raw_hex": ext_raw,
+                "parsed": parse_dtc_extended_data_record(ext_body) if ext_body else None,
             }
         except (ObdError, ValueError) as exc:
             warnings.append(f"UDS 0x19 0x06 (extended data): {exc}")
@@ -1185,6 +1193,12 @@ class DiagnosticService:
             "mil_on": mil_on,
             "obd_dtc_count": dtc_count,
             "ignition_type": "compression_diesel" if is_compression else "spark_petrol",
+            "ignition_type_bit_raw": int(is_compression),
+            "ignition_type_note": (
+                None
+                if is_compression
+                else "Decoded from SAE J1979 PID 0x01 Byte B bit 3 = 0 (some older Euro 4 diesels also report 0)."
+            ),
             "monitors": monitors,
             "counters": counters,
             "raw_hex": pid01.raw_hex,
@@ -1336,10 +1350,67 @@ class DiagnosticService:
             "safety": read_only_envelope().model_dump(),
         }
 
-    def add_ecu_signal(
+    def _resolve_editable_ecu_path(self, ecu_id: str) -> tuple[EcuDefinition, Path]:
+        ecu = self._profile.get_ecu(ecu_id)
+        raw_ecu_path = self._profile.ecu_source_paths.get(ecu.id)
+        if not raw_ecu_path:
+            raise ValueError(f"No source YAML path recorded for ECU '{ecu.id}'.")
+        ecu_path = Path(raw_ecu_path).resolve()
+        base_dir = (self._project_root / "profiles" / "base").resolve()
+        if base_dir in ecu_path.parents:
+            raise ValueError(
+                "Cannot modify shared generic baseline under `profiles/base/`. "
+                "Switch to or save a vehicle-specific profile first."
+            )
+        return ecu, ecu_path
+
+    def add_ecu_identification_did(
         self,
         *,
         ecu_id: str,
+        did: int | str,
+    ) -> dict[str, object]:
+        """Add an identification DID (e.g. 0xF180, 0xF18C) to an ECU's platform YAML & hot-reload."""
+        ecu, ecu_path = self._resolve_editable_ecu_path(ecu_id)
+        did_int = int(did, 0) if isinstance(did, str) else int(did)
+        if did_int < 0x0000 or did_int > 0xFFFF:
+            raise ValueError(f"DID must be in 0x0000..0xFFFF (got {did!r}).")
+
+        raw_doc = yaml.safe_load(ecu_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_doc, dict):
+            raise ValueError(f"ECU YAML is not a mapping: {ecu_path}")
+
+        existing_raw = list(raw_doc.get("identification_dids") or [])
+        existing_ints = [int(x, 0) if isinstance(x, str) else int(x) for x in existing_raw]
+        already_present = did_int in existing_ints
+        if not already_present:
+            existing_ints.append(did_int)
+        raw_doc["identification_dids"] = existing_ints
+
+        ecu_path.write_text(
+            yaml.safe_dump(raw_doc, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+        self._profile = load_vehicle_profile(self._profile.source_path)
+        self._audit.log(
+            "add_ecu_identification_did",
+            ecu_id=ecu.id,
+            did=f"0x{did_int:04X}",
+            already_present=already_present,
+        )
+        return {
+            "status": "already_present" if already_present else "added",
+            "ecu_id": ecu.id,
+            "did": f"0x{did_int:04X}",
+            "did_name": STANDARD_ID_DID_NAMES.get(did_int, f"did_0x{did_int:04X}"),
+            "identification_dids": [f"0x{d:04X}" for d in existing_ints],
+            "ecu_file": str(ecu_path.relative_to(self._project_root)),
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def _build_compact_signal_entry(
+        self,
+        *,
         signal_id: str,
         name: str,
         did: int | str,
@@ -1358,20 +1429,7 @@ class DiagnosticService:
         description: str = "",
         verified: bool = False,
         source: str = "live_uds_discovery",
-    ) -> dict[str, object]:
-        """Add or update a compact UDS 0x22 signal directly in the ECU's platform YAML & hot-reload."""
-        ecu = self._profile.get_ecu(ecu_id)
-        raw_ecu_path = self._profile.ecu_source_paths.get(ecu.id)
-        if not raw_ecu_path:
-            raise ValueError(f"No source YAML path recorded for ECU '{ecu.id}'.")
-        ecu_path = Path(raw_ecu_path).resolve()
-        base_dir = (self._project_root / "profiles" / "base").resolve()
-        if base_dir in ecu_path.parents:
-            raise ValueError(
-                "Cannot modify shared generic baseline under `profiles/base/`. "
-                "Switch to or save a vehicle-specific profile first."
-            )
-
+    ) -> tuple[SignalDefinition, dict[str, object]]:
         did_int = int(did, 0) if isinstance(did, str) else int(did)
         scaling = ScalingSpec(
             kind=scaling_kind,
@@ -1433,6 +1491,53 @@ class DiagnosticService:
         sig_entry["verified"] = validated_sig.verified
         if validated_sig.source and validated_sig.source != "unspecified":
             sig_entry["source"] = validated_sig.source
+        return validated_sig, sig_entry
+
+    def add_ecu_signal(
+        self,
+        *,
+        ecu_id: str,
+        signal_id: str,
+        name: str,
+        did: int | str,
+        scaling_kind: ScalingKind = "linear",
+        byte_length: int = 1,
+        byte_offset: int = 0,
+        endian: str = "big",
+        scale: float = 1.0,
+        offset: float = 0.0,
+        bit_mask: int | None = None,
+        bit_shift: int = 0,
+        enum_values: dict[int, str] | None = None,
+        decimals: int = 2,
+        unit: str = "",
+        category: str = "general",
+        description: str = "",
+        verified: bool = False,
+        source: str = "live_uds_discovery",
+    ) -> dict[str, object]:
+        """Add or update a compact UDS 0x22 signal directly in the ECU's platform YAML & hot-reload."""
+        ecu, ecu_path = self._resolve_editable_ecu_path(ecu_id)
+        validated_sig, sig_entry = self._build_compact_signal_entry(
+            signal_id=signal_id,
+            name=name,
+            did=did,
+            scaling_kind=scaling_kind,
+            byte_length=byte_length,
+            byte_offset=byte_offset,
+            endian=endian,
+            scale=scale,
+            offset=offset,
+            bit_mask=bit_mask,
+            bit_shift=bit_shift,
+            enum_values=enum_values,
+            decimals=decimals,
+            unit=unit,
+            category=category,
+            description=description,
+            verified=verified,
+            source=source,
+        )
 
         raw_doc = yaml.safe_load(ecu_path.read_text(encoding="utf-8"))
         if not isinstance(raw_doc, dict):
@@ -1454,6 +1559,7 @@ class DiagnosticService:
         )
         # Re-validate full vehicle profile and hot-reload
         self._profile = load_vehicle_profile(self._profile.source_path)
+        did_int = validated_sig.did or 0
         self._audit.log(
             "add_ecu_signal",
             ecu_id=ecu.id,
@@ -1466,6 +1572,59 @@ class DiagnosticService:
             "ecu_id": ecu.id,
             "signal_id": validated_sig.id,
             "did": f"0x{did_int:04X}",
+            "ecu_file": str(ecu_path.relative_to(self._project_root)),
+            "hot_reloaded": True,
+            "safety": read_only_envelope().model_dump(),
+        }
+
+    def add_ecu_signals_batch(
+        self,
+        *,
+        ecu_id: str,
+        signals: list[dict[str, object]],
+    ) -> dict[str, object]:
+        """Batch add/update multiple compact UDS 0x22 signals in one YAML write & hot-reload."""
+        if not signals:
+            raise ValueError("At least one signal definition must be provided.")
+        if len(signals) > 256:
+            raise ValueError(f"Batch too large ({len(signals)} signals); max 256 per call.")
+        ecu, ecu_path = self._resolve_editable_ecu_path(ecu_id)
+
+        raw_doc = yaml.safe_load(ecu_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_doc, dict):
+            raise ValueError(f"ECU YAML is not a mapping: {ecu_path}")
+        existing_signals = list(raw_doc.get("signals") or [])
+        index_by_id: dict[str, int] = {
+            str(item["id"]): idx
+            for idx, item in enumerate(existing_signals)
+            if isinstance(item, dict) and "id" in item
+        }
+
+        added = 0
+        updated = 0
+        for item in signals:
+            validated_sig, sig_entry = self._build_compact_signal_entry(**item)  # type: ignore[arg-type]
+            if validated_sig.id in index_by_id:
+                existing_signals[index_by_id[validated_sig.id]] = sig_entry
+                updated += 1
+            else:
+                index_by_id[validated_sig.id] = len(existing_signals)
+                existing_signals.append(sig_entry)
+                added += 1
+
+        raw_doc["signals"] = existing_signals
+        ecu_path.write_text(
+            yaml.safe_dump(raw_doc, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+        self._profile = load_vehicle_profile(self._profile.source_path)
+        self._audit.log("add_ecu_signals_batch", ecu_id=ecu.id, added=added, updated=updated)
+        return {
+            "status": "saved",
+            "ecu_id": ecu.id,
+            "added": added,
+            "updated": updated,
+            "total_processed": added + updated,
             "ecu_file": str(ecu_path.relative_to(self._project_root)),
             "hot_reloaded": True,
             "safety": read_only_envelope().model_dump(),
@@ -1527,6 +1686,7 @@ class DiagnosticService:
         ecu_id: str | None = None,
         *,
         probe_live_obd_pids: bool = False,
+        include_unverified: bool = False,
     ) -> dict[str, object]:
         """List signals available in the vehicle profile (optionally filtered by live ECU support)."""
         targets = (
@@ -1535,6 +1695,7 @@ class DiagnosticService:
             else list(self._profile.ecus.values())
         )
         result_by_ecu: dict[str, list[dict[str, object]]] = {}
+        omitted_unverified_by_ecu: dict[str, int] = {}
         for ecu in targets:
             live_pids: set[int] | None = None
             if probe_live_obd_pids and ecu.supports_obd2 and self._transport.is_bus_available(ecu.bus):
@@ -1549,7 +1710,11 @@ class DiagnosticService:
                 )
 
             entries: list[dict[str, object]] = []
+            omitted = 0
             for sig in ecu.signals:
+                if not include_unverified and not sig.verified:
+                    omitted += 1
+                    continue
                 live_supported: bool | None = None
                 if live_pids is not None and sig.protocol == "obd2" and sig.pid is not None:
                     live_supported = sig.pid in live_pids
@@ -1570,20 +1735,24 @@ class DiagnosticService:
                     }
                 )
             result_by_ecu[ecu.id] = entries
+            if omitted > 0:
+                omitted_unverified_by_ecu[ecu.id] = omitted
 
         return {
             "vehicle": self._profile.name,
             "probe_live_obd_pids": probe_live_obd_pids,
+            "include_unverified": include_unverified,
+            "omitted_unverified_by_ecu": omitted_unverified_by_ecu,
             "signals_by_ecu": result_by_ecu,
             "safety": read_only_envelope().model_dump(),
         }
 
     def _resolve_signals(self, ecu: EcuDefinition, signal_ids: list[str]) -> list[SignalDefinition]:
         if not signal_ids:
-            raise ValueError("Mindestens eine Signal-ID muss angegeben werden.")
+            raise ValueError("At least one signal ID must be specified.")
         if len(signal_ids) > HARD_MAX_SIGNALS:
             raise ValueError(
-                f"Maximal {HARD_MAX_SIGNALS} Signale pro Abfrage erlaubt (angefordert: {len(signal_ids)})."
+                f"Maximum {HARD_MAX_SIGNALS} signals allowed per query (requested: {len(signal_ids)})."
             )
         return [self._profile.get_signal(ecu.id, sid) for sid in signal_ids]
 
@@ -2211,8 +2380,8 @@ class DiagnosticService:
         """Step 1 of opt-in DTC clearing: verify policy, preview DTCs, issue confirmation token."""
         if not self._firewall.allow_clear_dtcs:
             raise SafetyBlockedError(
-                "Fehlerspeicher-Löschen ist deaktiviert. Setze `safety.allow_clear_dtcs: true` "
-                "in deiner lokalen `config/server.yaml`, um diese Funktion freizuschalten.",
+                "DTC clearing is disabled. Set `safety.allow_clear_dtcs: true` "
+                "in your local `config/server.yaml` to enable this feature.",
                 reason="clear_dtcs_disabled_by_config",
             )
         ecu = self._profile.get_ecu(ecu_id)
@@ -2243,7 +2412,7 @@ class DiagnosticService:
         """Step 2 of opt-in DTC clearing: validate token, backup DTCs + freeze frame, then clear."""
         if not self._firewall.allow_clear_dtcs:
             raise SafetyBlockedError(
-                "Fehlerspeicher-Löschen ist in `config/server.yaml` deaktiviert.",
+                "DTC clearing is disabled in `config/server.yaml`.",
                 reason="clear_dtcs_disabled_by_config",
             )
         ecu = self._profile.get_ecu(ecu_id)

@@ -18,15 +18,15 @@ Development roadmap, current status, and hardware verification checklist for `OB
 ## Phase 1 — Read-Only OBD II / UDS MVP & Auto-Discovery (Done)
 
 - [x] Adapter & USB diagnostics (`get_connection_status`, `obd-bench-check`, sysfs `18e1:*` & `/dev/ttyACM*` probe, automatic connection retry)
-- [x] ECU listing, live reachability probing, and identification (`list_ecus`, `read_ecu_info`, live supported OBD II PID discovery)
+- [x] ECU listing, live reachability probing, and identification (`list_ecus`, `read_ecu_info` incl. `0xF180` boot SW & `0xF18C` serial number, live supported OBD II PID discovery)
 - [x] Fault memory reading (`read_dtcs` with OBD II `0x03`/`0x07`/`0x0A` + UDS `0x19 0x02`, status mask `0x2F` filtering non-fault `0x40`/`0x50` entries, optional `deduplicate=True`)
 - [x] Built-in SAE J2012 DTC fallback table and ISO 14229-1 Annex D Failure Type Byte (FTB) decoder (`src/obd_mcp/protocol/dtc_standard.py`)
-- [x] Freeze frames & UDS DTC details (`read_freeze_frame` Mode `0x02`, `read_uds_dtc_details` UDS `0x19 0x04` snapshots & `0x19 0x06` extended data)
-- [x] OBD II readiness monitors, MIL status & clear counters (`read_obd_readiness`, PIDs `0x01`, `0x21`, `0x30`, `0x31`, `0x45`, `0x46`, `0x4C`)
-- [x] Live snapshots & bus-safe time-series recording (`read_snapshot`, `record_signals` with hardcoded caps 10 Hz HS-CAN / 5 Hz MS-CAN, 120 s, 12 signals, token bucket, auto-backoff; `query_recording` time-window slicing)
-- [x] Read-only UDS DID inspection & section discovery (`read_uds_did`, bus-safe `discover_uds_dids` max 256 DIDs/call)
+- [x] Freeze frames & UDS DTC details (`read_freeze_frame` Mode `0x02`, `read_uds_dtc_details` UDS `0x19 0x04` snapshots & `0x19 0x06` extended data with structured `parsed` output)
+- [x] OBD II readiness monitors, MIL status & clear counters (`read_obd_readiness`, PIDs `0x01`, `0x21`, `0x30`, `0x31`, `0x45`, `0x46`, `0x4C`, plus `ignition_type_bit_raw` & `ignition_type_note`)
+- [x] Live snapshots & bus-safe time-series recording (`read_snapshot`, `record_signals` with hardcoded caps 10 Hz HS-CAN / 5 Hz MS-CAN, 120 s, 12 signals, token bucket, auto-backoff; `query_recording` time-window slicing with `clamped` & `max_points_applied`; `list_available_signals` defaulting to `include_unverified=False`)
+- [x] Read-only UDS DID inspection & section discovery (`read_uds_did`, bus-safe `discover_uds_dids` max 256 DIDs/call, `ScalingSpec` up to 512-byte blocks)
 - [x] Safe ECU auto-discovery (`discover_ecus` with J2534 hardware filter eviction, multi-`rx_offsets`, and optional 29-bit CAN support)
-- [x] Live profile editing & hot-reload (`add_ecu_signal` in compact UDS format, `add_platform_dtcs` directly in `platform.yaml`, `save_discovered_profile`, `switch_vehicle_profile`, `list_vehicle_profiles`)
+- [x] Live profile editing & hot-reload (`add_ecu_signal`, `add_ecu_signals_batch` up to 256 signals, `add_ecu_identification_did`, `add_platform_dtcs` directly in `platform.yaml`, `save_discovered_profile`, `switch_vehicle_profile`, `list_vehicle_profiles`)
 - [x] Persistent lean vehicle context (`get_vehicle_context`, `update_vehicle_context`) and guided MCP start prompt (`start_diagnosis`)
 - [x] Opt-in two-step DTC clearing (`prepare_clear_dtcs` -> `clear_dtcs`) with automatic DTC + freeze-frame backup (disabled by default)
 
@@ -42,9 +42,12 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 - [x] `read_dtcs` & `read_freeze_frame` (OBD II + UDS `0x19 0x02` with `0x2F` status mask)
 - [x] `read_snapshot`, `record_signals` (65 s, 8 signals, 130 samples, automatic bus-budget clamping `5 Hz -> 2.01 Hz`, 0 backoff events), and `query_recording`
 - [x] `save_discovered_profile` (platform-aware profile generation under `profiles/platforms/` and `profiles/vehicles/`)
-- [ ] `record_signals` hard limits on hardware (sustained 10 Hz polling, 120 s max duration, 12 signals max, live NRC `0x21` / latency auto-backoff)
-- [ ] `read_uds_dtc_details` (`0x19 0x04` / `0x19 0x06`), `read_obd_readiness`, `read_uds_did` (`0x22`), and `read_dtcs(deduplicate=True)`
-- [ ] `discover_uds_dids` (bounded 256-DID section scan with token bucket), `add_ecu_signal`, `add_platform_dtcs`, and `switch_vehicle_profile`
+- [x] `record_signals` hard limits on hardware (sustained 10 Hz polling, 120 s max duration, 12 signals max / 13 rejected)
+- [ ] `record_signals` live `NRC 0x21` / latency auto-backoff verification
+- [x] `read_uds_dtc_details` (`0x19 0x04` / `0x19 0x06`), `read_obd_readiness`, `read_uds_did` (`0x22`), and `read_dtcs(deduplicate=True)`
+- [x] `discover_uds_dids` (bounded section scan with token bucket) and `switch_vehicle_profile`
+- [x] `add_ecu_signal` live profile persistence & query verification (22 UDS signals added & verified via `read_snapshot` across 5 ECUs)
+- [ ] `add_ecu_signals_batch`, `add_ecu_identification_did`, and `add_platform_dtcs` live hardware verification
 - [ ] `discover_ecus` extended modes (29-bit CAN `extended_addressing=True` and alternative `rx_offsets`)
 - [ ] `j2534_dll_bridge` (`mode: "wine_stdio"` and `mode: "tcp"` via Windows VM, including MS-CAN pins 3/11 at 125 kbps)
 - [ ] `socketcan` (`can0` via `mongoose-socketcan`)

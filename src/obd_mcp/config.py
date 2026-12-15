@@ -167,14 +167,14 @@ def load_server_config(
         if loaded is not None:
             if not isinstance(loaded, dict):
                 raise ConfigurationError(
-                    f"Konfigurationsdatei muss ein YAML-Mapping sein: {chosen_path}"
+                    f"Configuration file must be a YAML mapping: {chosen_path}"
                 )
             raw_data = loaded
 
     try:
         config = ServerConfig.model_validate(raw_data)
     except ValidationError as exc:
-        raise ConfigurationError(f"Ungültige Server-Konfiguration: {exc}") from exc
+        raise ConfigurationError(f"Invalid server configuration: {exc}") from exc
 
     # Explicit environment overrides (safe operational overrides only — never bypasses firewall).
     env_backend = os.environ.get("OBD_TRANSPORT_BACKEND")
@@ -189,7 +189,7 @@ def load_server_config(
             )
             ServerConfig.model_validate(config.model_dump())
         except ValidationError as exc:
-            raise ConfigurationError(f"Ungültiges OBD_TRANSPORT_BACKEND={env_backend!r}: {exc}") from exc
+            raise ConfigurationError(f"Invalid OBD_TRANSPORT_BACKEND={env_backend!r}: {exc}") from exc
 
     env_profile = os.environ.get("OBD_VEHICLE_PROFILE")
     if env_profile:
@@ -211,7 +211,7 @@ def load_server_config(
             )
         except ValidationError as exc:
             raise ConfigurationError(
-                f"Ungültiges OBD_MOCK_SCENARIO={env_mock_scenario!r}: {exc}"
+                f"Invalid OBD_MOCK_SCENARIO={env_mock_scenario!r}: {exc}"
             ) from exc
 
     return config, root
