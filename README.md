@@ -16,20 +16,21 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that le
 
 ## Installation
 
-### Windows (Default — No Git Required)
+1. **Download:** On GitHub, click **Code → Download ZIP** and extract the folder (or run `git clone https://github.com/DaveeeDev/OBD2-MCP.git`).
+2. **Adapter driver:**
+   - **Windows:** Install your J2534 adapter's official Windows driver. *(A 32-bit Python runtime is needed for 32-bit J2534 DLLs; Quick Setup installs it automatically via `uv`.)*
+   - **Linux:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
 
-1. **Download:** Click **Code → Download ZIP** on GitHub and extract the archive (e.g. into `Downloads\OBD2-MCP-main`).
-2. **Driver:** Install your J2534 adapter's official Windows driver. *(A 32-bit Python runtime is needed to load 32-bit J2534 DLLs; the installer sets it up automatically via `uv`.)*
-3. **Run Quick Setup:** Double-click **`install.bat`** inside the extracted folder.
-   - `install.bat` installs `uv` (if missing), detects your J2534 driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the ready-to-paste MCP client config.
+### Option 1: Quick Setup (Recommended)
 
-### Linux
+- **Windows:** Double-click `install.bat` inside the extracted folder.
+- **Linux:** Open a terminal in the folder and run `./install.sh`.
 
-1. **Download:** `git clone https://github.com/DaveeeDev/OBD2-MCP.git` (or **Code → Download ZIP** and extract it).
-2. **Driver:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
-3. **Run Quick Setup:** Open a terminal in the folder and run `./install.sh`.
+The installer sets up everything automatically, detects your adapter/driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the JSON block to paste into your MCP client config.
 
 ### Option 2: Manual Setup (`uvx` or `.venv`)
+
+Open PowerShell (Windows) or a terminal (Linux) inside the `OBD2-MCP` folder, then run one of the following:
 
 #### With `uvx` (Linux & Windows)
 
