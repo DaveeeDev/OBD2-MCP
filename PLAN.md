@@ -32,9 +32,9 @@ Development roadmap, current status, and hardware verification checklist for `OB
 
 ---
 
-## Phase 2 — Hardware & Boundary Verification (In Progress)
+## Phase 2 — Hardware & Boundary Verification (Core Verified)
 
-Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, MongoosePro JLR `18e1:0104`, HS-CAN 500 kbps):
+Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, MongoosePro JLR `18e1:0104`, HS-CAN 500 kbps & MS-CAN 125 kbps), `socketcan` (`mongoose-socketcan`), and Windows `j2534_dll_bridge` (`win32_stdio`):
 
 - [x] `get_connection_status` (USB detection, `VBatt` readout, HS-CAN active, clean HS-CAN-only degradation when MS-CAN unsupported)
 - [x] `discover_ecus(bus="hs_can")` (full 11-bit scan with J2534 hardware filter eviction)
@@ -71,8 +71,8 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 
 ## Phase 4 — Upstream Driver & Community Profiles (Planned)
 
-- [ ] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`ISO15765_PS = 0x8005` + `J1962_PINS = 0x030B`) for native Linux MS-CAN support
-- [x] Verify MS-CAN modules once native or bridged MS-CAN is active (verified via `j2534_dll_bridge` `win32_stdio` on 2008 Volvo V70 P3: 9 MS-CAN ECUs)
+- [ ] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`CAN_PS`/`ISO15765_PS` + `J1962_PINS` + `mongoose-socketcan --pins`) for native Linux MS-CAN support (implemented & tested on `DaveeeDev/Mongoose-USB-2-OBDII-Linux-Driver` `feat/ms-can-pin-switching`)
+- [x] Verify MS-CAN modules once native or bridged MS-CAN is active (verified on 2007 Volvo V70 P3 across all 9 MS-CAN ECUs via `j2534_native`, `j2534_dll_bridge` `win32_stdio`, and `dim`/`ccm` via `socketcan` `mongoose-socketcan --pins 3,11`)
 - [ ] Optional OBDb importer (pending maintainer contact / license confirmation) to fetch & convert verified vehicle signals into `profiles/`
 - [ ] Add community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
 
