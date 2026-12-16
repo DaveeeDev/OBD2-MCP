@@ -80,11 +80,10 @@ def _build_windows_transport(non_interactive: bool) -> dict[str, object]:
     win32_py = find_win32_python_executable()
     if win32_py:
         print(f"Detected verified 32-bit Python: {win32_py}")
-        win32_py = _prompt(
-            "32-bit python.exe path",
-            win32_py,
-            non_interactive=non_interactive,
-        )
+        if not non_interactive:
+            custom_py = input("32-bit python.exe path [Enter = keep detected]: ").strip()
+            if custom_py:
+                win32_py = custom_py
     else:
         print("No 32-bit Python installation was found on this machine.")
         installed = _maybe_install_uv_win32_python(non_interactive=non_interactive)
@@ -181,10 +180,13 @@ def build_mcp_client_snippet(*, project_root: Path, use_uvx: bool) -> dict[str, 
     """Generate a ready-to-paste MCP server entry for VS Code / Claude Desktop."""
     config_file = str((project_root / "config" / "server.yaml").resolve())
     if use_uvx:
+        args = ["--from", GITHUB_REPO_URL, "obd-mcp-server", "--config", config_file]
+        if sys.platform == "win32":
+            args = ["--python", "cpython-windows-x86_64", *args]
         return {
             "obd2": {
                 "command": "uvx",
-                "args": ["--from", GITHUB_REPO_URL, "obd-mcp-server", "--config", config_file],
+                "args": args,
             }
         }
     venv_bin = (
@@ -239,8 +241,8 @@ def setup_main(argv: list[str] | None = None) -> None:
 
     doc: dict[str, object] = {
         "vehicle": {
-            "profile": "profiles/vehicles/generic_obd2.yaml",
-            "context_file": "config/vehicle_context.yaml",
+            "profile": str((root / "profiles" / "vehicles" / "generic_obd2.yaml").resolve()),
+            "context_file": str((root / "config" / "vehicle_context.yaml").resolve()),
         },
         "transport": transport_cfg,
         "safety": {
@@ -248,9 +250,9 @@ def setup_main(argv: list[str] | None = None) -> None:
             "confirmation_token_ttl_sec": 60,
         },
         "storage": {
-            "logs_dir": "logs",
-            "recordings_dir": "recordings",
-            "backups_dir": "backups",
+            "logs_dir": str((root / "logs").resolve()),
+            "recordings_dir": str((root / "recordings").resolve()),
+            "backups_dir": str((root / "backups").resolve()),
         },
     }
 
@@ -265,7 +267,7 @@ def setup_main(argv: list[str] | None = None) -> None:
     print(f"Backend:             {transport_cfg.get('backend')}")
     print("Safety default:      read-only (allow_clear_dtcs: false)")
     print("----------------------------------------")
-    print("\nPaste this into `.vscode/mcp.json` (or under `mcpServers` in Claude Desktop):")
+    print("\nPaste this into your MCP client config (under `mcpServers` or `servers`):")
     print(json.dumps(snippet, indent=2))
     print(f"\nNext step: run `{check_cmd}` to verify your adapter connection.")
 

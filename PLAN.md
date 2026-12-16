@@ -49,9 +49,9 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 - [x] `add_ecu_signal` live profile persistence & query verification (22 UDS signals added & verified via `read_snapshot` across 5 ECUs)
 - [x] `add_ecu_signals_batch`, `add_ecu_identification_did`, and `add_platform_dtcs` live hardware verification
 - [x] `discover_ecus` extended modes (29-bit CAN `extended_addressing=True` and alternative `rx_offsets`)
-- [ ] `j2534_dll_bridge` (`mode: "win32_stdio"` on Windows, `mode: "wine_stdio"`, and `mode: "tcp"` via Windows VM, including MS-CAN pins 3/11 at 125 kbps)
+- [ ] `j2534_dll_bridge` (`mode: "win32_stdio"` on Windows + MS-CAN pins 3/11 at 125 kbps verified; `mode: "wine_stdio"` and `mode: "tcp"` via Windows VM pending)
 - [x] `socketcan` (`can0` via `mongoose-socketcan`)
-- [ ] `prepare_clear_dtcs` / `clear_dtcs` (`safety.allow_clear_dtcs: true` opt-in flow with pre-clear DTC + freeze-frame backup)
+- [x] `prepare_clear_dtcs` / `clear_dtcs` (`safety.allow_clear_dtcs: true` opt-in flow with pre-clear DTC + freeze-frame backup)
 - [x] `--transport http` (streamable HTTP mode) and `OBD_TRANSPORT_BACKEND` / `OBD_VEHICLE_PROFILE` env overrides
 
 ---
@@ -72,7 +72,7 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 ## Phase 4 — Upstream Driver & Community Profiles (Planned)
 
 - [ ] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`ISO15765_PS = 0x8005` + `J1962_PINS = 0x030B`) for native Linux MS-CAN support
-- [ ] Verify MS-CAN modules once native or bridged MS-CAN is active
+- [x] Verify MS-CAN modules once native or bridged MS-CAN is active (verified via `j2534_dll_bridge` `win32_stdio` on 2008 Volvo V70 P3: 9 MS-CAN ECUs)
 - [ ] Optional OBDb importer (pending maintainer contact / license confirmation) to fetch & convert verified vehicle signals into `profiles/`
 - [ ] Add community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
 

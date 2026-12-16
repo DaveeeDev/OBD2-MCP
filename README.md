@@ -16,17 +16,18 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that le
 
 ## Installation
 
-Download the repository (via `git clone https://github.com/DaveeeDev/OBD2-MCP.git` or GitHub **Code → Download ZIP** and extract it), then open a terminal (Linux) or PowerShell (Windows) inside the `OBD2-MCP` folder.
+### Windows (Default — No Git Required)
 
-- **Windows prerequisites:** Install your J2534 adapter's official Windows driver. (A 32-bit Python runtime is needed to load 32-bit J2534 DLLs; `obd-mcp-setup` can install it automatically via `uv`.)
-- **Linux prerequisites:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
+1. **Download:** Click **Code → Download ZIP** on GitHub and extract the archive (e.g. into `Downloads\OBD2-MCP-main`).
+2. **Driver:** Install your J2534 adapter's official Windows driver. *(A 32-bit Python runtime is needed to load 32-bit J2534 DLLs; the installer sets it up automatically via `uv`.)*
+3. **Run Quick Setup:** Double-click **`install.bat`** inside the extracted folder.
+   - `install.bat` installs `uv` (if missing), detects your J2534 driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the ready-to-paste MCP client config.
 
-### Option 1: Quick Setup (Recommended)
+### Linux
 
-- **Windows:** Double-click `install.bat` inside the `OBD2-MCP` folder.
-- **Linux:** Run `./install.sh` in the terminal.
-
-The installer sets up everything automatically, detects your adapter/driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the ready-to-paste MCP client config.
+1. **Download:** `git clone https://github.com/DaveeeDev/OBD2-MCP.git` (or **Code → Download ZIP** and extract it).
+2. **Driver:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
+3. **Run Quick Setup:** Open a terminal in the folder and run `./install.sh`.
 
 ### Option 2: Manual Setup (`uvx` or `.venv`)
 

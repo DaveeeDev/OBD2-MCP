@@ -17,11 +17,14 @@ if %errorlevel% neq 0 (
 where uvx >nul 2>nul
 if %errorlevel% equ 0 (
     echo Using uvx ^(recommended^)...
-    uvx --from . obd-mcp-setup --uvx
+    set "UVX_PYTHON_ARG="
+    if /i "%PROCESSOR_ARCHITECTURE%"=="AMD64" set "UVX_PYTHON_ARG=--python cpython-windows-x86_64"
+    if /i "%PROCESSOR_ARCHITEW6432%"=="AMD64" set "UVX_PYTHON_ARG=--python cpython-windows-x86_64"
+    uvx !UVX_PYTHON_ARG! --from . obd-mcp-setup --uvx
     if %errorlevel% neq 0 goto :error
     echo.
     echo Running desk connection check...
-    uvx --from . obd-bench-check --short
+    uvx !UVX_PYTHON_ARG! --from . obd-bench-check --short
     goto :done
 )
 

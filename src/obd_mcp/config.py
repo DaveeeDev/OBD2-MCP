@@ -110,6 +110,9 @@ def find_project_root(start: Path | None = None) -> Path:
         for candidate in (base, *base.parents):
             if (candidate / "pyproject.toml").is_file() and (candidate / "profiles").is_dir():
                 return candidate
+        for candidate in (base, *base.parents):
+            if (candidate / "profiles").is_dir():
+                return candidate
     return Path.cwd()
 
 
@@ -136,6 +139,11 @@ def load_server_config(
     """
     root = project_root or find_project_root()
     env_cfg = os.environ.get("OBD_CONFIG_PATH")
+    raw_cfg = str(config_path) if config_path is not None else env_cfg
+    if project_root is None and raw_cfg:
+        raw_cfg_path = Path(raw_cfg)
+        if raw_cfg_path.is_absolute():
+            root = find_project_root(raw_cfg_path.resolve().parent)
 
     chosen_path: Path | None = None
     if config_path is not None:
