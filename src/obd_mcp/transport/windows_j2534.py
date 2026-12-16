@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import struct
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -116,10 +117,34 @@ def find_default_windows_j2534_dll() -> str | None:
     return None
 
 
+def _probe_python_cmd(cmd: list[str]) -> str | None:
+    """Run a candidate Python command to verify it exists and resolves to a 32-bit executable."""
+    try:
+        proc = subprocess.run(
+            [*cmd, "-c", "import struct, sys; print(struct.calcsize('P') * 8); print(sys.executable)"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if len(lines) >= 2 and lines[0] == "32" and Path(lines[1]).is_file():
+        return lines[1]
+    return None
+
+
 def find_win32_python_executable(configured: str | None = None) -> str | None:
-    """Locate a 32-bit Windows Python executable for loading 32-bit J2534 DLLs."""
-    if configured and Path(configured).is_file():
-        return configured
+    """Locate a verified 32-bit Windows Python executable for loading 32-bit J2534 DLLs."""
+    if configured:
+        cfg_path = Path(configured)
+        if cfg_path.name.lower() not in ("py", "py.exe") and cfg_path.is_file():
+            verified = _probe_python_cmd([str(cfg_path)])
+            if verified:
+                return verified
     if sys.platform == "win32" and struct.calcsize("P") == 4:
         return sys.executable
 
@@ -132,9 +157,32 @@ def find_win32_python_executable(configured: str | None = None) -> str | None:
     candidates.extend(sorted(Path("C:/").glob("Python*-32/python.exe"), reverse=True))
     for cand in candidates:
         if cand.is_file():
-            return str(cand)
+            verified = _probe_python_cmd([str(cand)])
+            if verified:
+                return verified
 
     py_launcher = shutil.which("py")
     if py_launcher:
-        return py_launcher
+        verified = _probe_python_cmd([py_launcher, "-3-32"])
+        if verified:
+            return verified
+
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        for spec in ("3.12-x86", "3.11-x86", "3.13-x86"):
+            try:
+                proc = subprocess.run(
+                    [uv_bin, "python", "find", spec],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if proc.returncode == 0:
+                found = proc.stdout.strip().splitlines()
+                if found and Path(found[0].strip()).is_file():
+                    return found[0].strip()
+
     return None

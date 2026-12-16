@@ -621,3 +621,18 @@ def test_windows_j2534_and_setup_wizard_non_interactive(tmp_path: Path) -> None:
 
     snippet = build_mcp_client_snippet(project_root=tmp_path, use_uvx=True)
     assert snippet["obd2"]["command"] == "uvx"  # type: ignore[index]
+
+
+def test_bench_check_short_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from obd_mcp.cli import bench_check_main
+
+    cfg_path = tmp_path / "server.yaml"
+    cfg_path.write_text(
+        "transport:\n  backend: mock\n",
+        encoding="utf-8",
+    )
+    bench_check_main(["--config", str(cfg_path), "--short"])
+    out = capsys.readouterr().out
+    assert "State:   VEHICLE_CONNECTED" in out
+    assert "Backend: mock" in out
+    assert "Buses:" in out

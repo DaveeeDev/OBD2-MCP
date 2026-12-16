@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "obd-mcp-server"
-version = "0.1.0"
+version = "1.1.1"
 description = "Safe, vehicle-profile-driven OBD II / UDS MCP Server for AI-assisted automotive diagnostics"
 readme = "README.md"
 license = "GPL-3.0-only"

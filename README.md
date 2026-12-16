@@ -9,64 +9,50 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that le
 
 ## Requirements
 
-- **Linux** or **Windows** (Python 3.11+, or [`uv`](https://docs.astral.sh/uv/) for one-command `uvx` launch)
-- A supported OBD II adapter:
-  - **J2534 PassThru** (tested on Linux with MongoosePro JLR `18e1:0104` via native `.so`; on Windows with any installed 32-bit J2534 PassThru driver via local `win32_stdio` bridge)
+- **Linux** or **Windows** (Quick Setup handles `uv` and Python automatically; manual `.venv` setup requires Python 3.11+)
+- A supported OBD II adapter and driver:
+  - **J2534 PassThru** (tested on Linux with MongoosePro JLR `18e1:0104` via native `.so`; on Windows with any installed 32-bit J2534 PassThru driver)
   - **SocketCAN** (`can0` on Linux)
 
 ## Installation
 
 Download the repository (via `git clone https://github.com/DaveeeDev/OBD2-MCP.git` or GitHub **Code → Download ZIP** and extract it), then open a terminal (Linux) or PowerShell (Windows) inside the `OBD2-MCP` folder.
 
-- **Windows prerequisites:** Install your J2534 adapter's official Windows driver and 32-bit Python 3.11+ (needed to load 32-bit J2534 vendor DLLs).
+- **Windows prerequisites:** Install your J2534 adapter's official Windows driver. (A 32-bit Python runtime is needed to load 32-bit J2534 DLLs; `obd-mcp-setup` can install it automatically via `uv`.)
 - **Linux prerequisites:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
 
-### Option 1: Quick Setup with `uvx` (Recommended)
+### Option 1: Quick Setup (Recommended)
 
-Install [`uv`](https://docs.astral.sh/uv/) if you do not have it yet, then run setup and the desk check:
+- **Windows:** Double-click `install.bat` inside the `OBD2-MCP` folder.
+- **Linux:** Run `./install.sh` in the terminal.
+
+The installer sets up everything automatically, detects your adapter/driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the ready-to-paste MCP client config.
+
+### Option 2: Manual Setup (`uvx` or `.venv`)
+
+#### With `uvx` (Linux & Windows)
 
 ```bash
 uvx --from . obd-mcp-setup --uvx
-uvx --from . obd-bench-check
+uvx --from . obd-bench-check --short
 ```
 
-`obd-mcp-setup` detects your OS and installed drivers (Windows Registry `PassThruSupport.04.04` or Linux native `.so` / SocketCAN), writes `config/server.yaml` with safe read-only defaults, and prints the ready-to-paste MCP client config:
-
-```json
-{
-  "mcpServers": {
-    "obd2": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/DaveeeDev/OBD2-MCP.git",
-        "obd-mcp-server",
-        "--config",
-        "/path/to/OBD2-MCP/config/server.yaml"
-      ]
-    }
-  }
-}
-```
-
-### Option 2: Manual Setup with `.venv`
-
-#### Linux
+#### With `.venv` on Linux
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e .
 .venv/bin/obd-mcp-setup
-.venv/bin/obd-bench-check
+.venv/bin/obd-bench-check --short
 ```
 
-#### Windows (PowerShell)
+#### With `.venv` on Windows (PowerShell)
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -e .
 .\.venv\Scripts\obd-mcp-setup
-.\.venv\Scripts\obd-bench-check
+.\.venv\Scripts\obd-bench-check --short
 ```
 
 `obd-mcp-setup` lists installed Windows J2534 drivers from the Registry and configures `mode: "win32_stdio"` (a local 32-bit subprocess over stdin/stdout — no Wine and no open TCP ports).

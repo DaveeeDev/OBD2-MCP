@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,8 +24,24 @@ GITHUB_REPO_URL = "git+https://github.com/DaveeeDev/OBD2-MCP.git"
 def _prompt(text: str, default: str, *, non_interactive: bool) -> str:
     if non_interactive:
         return default
-    raw = input(f"{text} [{default}]: ").strip()
+    raw = input(f"{text} [Enter = {default}]: ").strip()
     return raw if raw else default
+
+
+def _maybe_install_uv_win32_python(*, non_interactive: bool) -> str | None:
+    uv_bin = shutil.which("uv")
+    if not uv_bin or non_interactive:
+        return None
+    answer = _prompt(
+        "Install 32-bit Python via uv (`uv python install 3.12-x86`)? (y/n)",
+        "y",
+        non_interactive=non_interactive,
+    )
+    if answer.lower() not in ("y", "yes", "j", "ja"):
+        return None
+    print("Installing 32-bit Python via uv...")
+    subprocess.run([uv_bin, "python", "install", "3.12-x86"], check=False)
+    return find_win32_python_executable()
 
 
 def _build_windows_transport(non_interactive: bool) -> dict[str, object]:
@@ -31,33 +49,58 @@ def _build_windows_transport(non_interactive: bool) -> dict[str, object]:
     existing = [d for d in drivers if d.exists_on_disk]
     selected_dll = "auto"
 
+    print("\n[Step 1/2] Select Windows J2534 Adapter Driver")
     if existing:
-        print("\nDetected Windows J2534 PassThru drivers:")
+        print("Found installed J2534 PassThru drivers:")
         for idx, drv in enumerate(existing, start=1):
-            print(f"  {idx}. {drv.name} ({drv.vendor}, {drv.arch}) -> {drv.function_library}")
-        choice = _prompt("Select driver number (or 'auto')", "1", non_interactive=non_interactive)
+            print(f"  {idx}. {drv.name} ({drv.vendor}, {drv.arch})")
+            print(f"     DLL: {drv.function_library}")
+        choice = _prompt(
+            "Driver number or DLL path",
+            "1",
+            non_interactive=non_interactive,
+        )
         if choice.isdigit() and 1 <= int(choice) <= len(existing):
             selected_dll = existing[int(choice) - 1].function_library
         else:
             selected_dll = choice
     else:
         print(
-            "\nNo installed Windows J2534 driver found in Registry "
+            "No installed Windows J2534 driver was found in the Registry "
             "(HKLM\\SOFTWARE\\WOW6432Node\\PassThruSupport.04.04)."
         )
-        print("Install your J2534 adapter's official Windows driver first, then re-run setup.")
+        print("Install your adapter's official Windows driver first, or enter a DLL path below.")
         selected_dll = _prompt(
-            "J2534 DLL path (or 'auto' for Registry lookup on start)",
+            "J2534 DLL path (or 'auto' for Registry lookup)",
             "auto",
             non_interactive=non_interactive,
         )
 
-    win32_py = find_win32_python_executable() or r"C:\Python311-32\python.exe"
-    win32_py = _prompt(
-        "32-bit Windows Python executable (required for 32-bit J2534 DLLs)",
-        win32_py,
-        non_interactive=non_interactive,
-    )
+    print("\n[Step 2/2] 32-bit Python Runtime (required for 32-bit J2534 DLLs)")
+    win32_py = find_win32_python_executable()
+    if win32_py:
+        print(f"Detected verified 32-bit Python: {win32_py}")
+        win32_py = _prompt(
+            "32-bit python.exe path",
+            win32_py,
+            non_interactive=non_interactive,
+        )
+    else:
+        print("No 32-bit Python installation was found on this machine.")
+        installed = _maybe_install_uv_win32_python(non_interactive=non_interactive)
+        if installed:
+            print(f"Installed 32-bit Python: {installed}")
+            win32_py = installed
+        else:
+            print(
+                "Note: A 32-bit Python runtime is needed to load 32-bit J2534 DLLs.\n"
+                "Run `uv python install 3.12-x86` (recommended) or install 32-bit Python 3.11+ from python.org."
+            )
+            win32_py = _prompt(
+                "32-bit python.exe path",
+                r"C:\Python312-32\python.exe",
+                non_interactive=non_interactive,
+            )
 
     return {
         "backend": "j2534_dll_bridge",
@@ -72,12 +115,13 @@ def _build_windows_transport(non_interactive: bool) -> dict[str, object]:
 
 def _build_linux_transport(non_interactive: bool) -> dict[str, object]:
     usb = probe_mongoose_usb()
+    print("\n[Step 1/2] Select Linux Transport Backend")
     if usb.detected:
-        print(f"\nDetected USB adapter: {usb.description} ({usb.serial_device})")
+        print(f"Detected USB adapter: {usb.description} ({usb.serial_device})")
         if usb.permission_hint:
             print(f"Warning: {usb.permission_hint}")
     else:
-        print("\nNo MongoosePro USB adapter currently detected on /sys/bus/usb/devices.")
+        print("No MongoosePro USB adapter currently detected on /sys/bus/usb/devices.")
 
     default_so = "/usr/local/lib/libmongoose_j2534.so"
     for cand in (
@@ -88,13 +132,22 @@ def _build_linux_transport(non_interactive: bool) -> dict[str, object]:
             default_so = str(cand)
             break
 
-    print("\nLinux transport options:")
+    print("Available backends:")
     print("  1. j2534_native (native Linux .so driver, e.g. libmongoose_j2534.so)")
     print("  2. socketcan    (Linux SocketCAN interface, e.g. can0)")
-    choice = _prompt("Select backend (1 or 2)", "1", non_interactive=non_interactive)
+    choice = _prompt(
+        "Backend (1 or 2)",
+        "1",
+        non_interactive=non_interactive,
+    )
 
+    print("\n[Step 2/2] Adapter Driver / Interface Settings")
     if choice == "2":
-        iface = _prompt("SocketCAN HS-CAN interface", "can0", non_interactive=non_interactive)
+        iface = _prompt(
+            "SocketCAN interface",
+            "can0",
+            non_interactive=non_interactive,
+        )
         return {
             "backend": "socketcan",
             "socketcan": {
@@ -103,7 +156,11 @@ def _build_linux_transport(non_interactive: bool) -> dict[str, object]:
             },
         }
 
-    lib_path = _prompt("Path to native J2534 .so library", default_so, non_interactive=non_interactive)
+    lib_path = _prompt(
+        "Native J2534 .so path",
+        default_so,
+        non_interactive=non_interactive,
+    )
     serial_dev = _prompt(
         "Adapter serial device",
         usb.serial_device or "/dev/ttyACM0",
@@ -170,8 +227,9 @@ def setup_main(argv: list[str] | None = None) -> None:
     config_path = root / "config" / "server.yaml"
     config_path.parent.mkdir(parents=True, exist_ok=True)
 
-    print(f"OBD2-MCP Setup Wizard ({sys.platform})")
-    print(f"Config target: {config_path}")
+    print("========================================")
+    print(f"  OBD2-MCP Setup Wizard ({sys.platform})")
+    print("========================================")
 
     transport_cfg = (
         _build_windows_transport(args.non_interactive)
@@ -197,13 +255,19 @@ def setup_main(argv: list[str] | None = None) -> None:
     }
 
     config_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
-    print(f"\nSaved configuration to: {config_path}")
 
     use_uvx = args.uvx or not (root / ".venv").is_dir()
     snippet = {"servers": build_mcp_client_snippet(project_root=root, use_uvx=use_uvx)}
+    check_cmd = "uvx --from . obd-bench-check --short" if use_uvx else "obd-bench-check --short"
+
+    print("\n----------------------------------------")
+    print(f"Saved configuration: {config_path}")
+    print(f"Backend:             {transport_cfg.get('backend')}")
+    print("Safety default:      read-only (allow_clear_dtcs: false)")
+    print("----------------------------------------")
     print("\nPaste this into `.vscode/mcp.json` (or under `mcpServers` in Claude Desktop):")
     print(json.dumps(snippet, indent=2))
-    print("\nNext step: run `obd-bench-check` to verify your adapter connection.")
+    print(f"\nNext step: run `{check_cmd}` to verify your adapter connection.")
 
 
 if __name__ == "__main__":

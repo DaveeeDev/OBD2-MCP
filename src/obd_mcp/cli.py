@@ -31,6 +31,11 @@ def bench_check_main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Safely ping all ECUs defined in the loaded vehicle profile (read-only)",
     )
+    parser.add_argument(
+        "--short",
+        action="store_true",
+        help="Print a concise human-readable summary instead of full JSON",
+    )
     args = parser.parse_args(argv)
 
     if args.backend:
@@ -47,6 +52,22 @@ def bench_check_main(argv: list[str] | None = None) -> None:
         project_root=root,
     )
     try:
+        status = service.get_connection_status()
+        if args.short:
+            _print_short_summary(usb_detected=usb.detected, usb_desc=usb.description, status=status)
+            if args.probe_ecus:
+                ecus = service.list_ecus(probe=True)
+                ecu_list = ecus.get("ecus", [])
+                if isinstance(ecu_list, list):
+                    print("ECUs:")
+                    for item in ecu_list:
+                        if isinstance(item, dict):
+                            print(
+                                f"  - {item.get('id')}: reachable={item.get('reachable')} "
+                                f"(latency={item.get('latency_ms')} ms)"
+                            )
+            return
+
         output: dict[str, object] = {
             "usb_probe": {
                 "detected": usb.detected,
@@ -57,13 +78,49 @@ def bench_check_main(argv: list[str] | None = None) -> None:
                 "serial_readable": usb.serial_readable,
                 "permission_hint": usb.permission_hint,
             },
-            "connection_status": service.get_connection_status(),
+            "connection_status": status,
         }
         if args.probe_ecus:
             output["ecus"] = service.list_ecus(probe=True)
         print(json.dumps(output, indent=2, ensure_ascii=False))
     finally:
         service.close()
+
+
+def _print_short_summary(
+    *,
+    usb_detected: bool,
+    usb_desc: str | None,
+    status: dict[str, object],
+) -> None:
+    adapter = status.get("adapter")
+    adapter_dict = adapter if isinstance(adapter, dict) else {}
+    caps = adapter_dict.get("capabilities")
+    caps_dict = caps if isinstance(caps, dict) else {}
+    profile = status.get("vehicle_profile")
+    profile_dict = profile if isinstance(profile, dict) else {}
+
+    buses = caps_dict.get("active_buses")
+    buses_str = ", ".join(str(b) for b in buses) if isinstance(buses, list) and buses else "none"
+    vbatt = adapter_dict.get("vbatt_v")
+    vbatt_str = f"{vbatt} V" if vbatt is not None else "n/a"
+    adapter_label = usb_desc or adapter_dict.get("name") or "unknown"
+
+    print(
+        f"State:   {status.get('state')} "
+        f"(connected={status.get('connected')}, vehicle_responding={status.get('vehicle_responding')})"
+    )
+    print(f"Backend: {status.get('backend')} | USB/Driver detected: {usb_detected}")
+    print(f"Adapter: {adapter_label}")
+    print(f"Buses:   {buses_str} | VBatt: {vbatt_str} | Profile: {profile_dict.get('id')}")
+
+    degraded = caps_dict.get("degraded_reason")
+    if degraded:
+        print(f"Issue:   {degraded}")
+    hints = status.get("troubleshooting_hints")
+    if isinstance(hints, list):
+        for hint in hints:
+            print(f"Hint:    {hint}")
 
 
 if __name__ == "__main__":
