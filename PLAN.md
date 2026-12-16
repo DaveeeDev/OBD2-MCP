@@ -10,14 +10,14 @@ Development roadmap, current status, and hardware verification checklist for `OB
 - [x] Hardcoded default-deny protocol firewall (`src/obd_mcp/safety/firewall.py`) permanently blocking coding, writing, flashing, `SecurityAccess`, `ECUReset`, `ProgrammingSession`, and unknown service IDs
 - [x] Single-use TTL confirmation token gate and mandatory `safety` warning envelope
 - [x] Declarative YAML vehicle profile engine (`base/` -> `platforms/` -> `vehicles/`) with Pydantic validation and code-free `ScalingSpec` decoding
-- [x] Layered transport abstraction (`TransportAdapter`): native Linux J2534 (`.so`), Windows 32-bit J2534 DLL bridge (Wine `wine_stdio` & VM `tcp`), and Linux SocketCAN (`AF_CAN` + software ISO-TP)
+- [x] Layered transport abstraction (`TransportAdapter`): native Linux J2534 (`.so`), Windows 32-bit J2534 DLL bridge (`win32_stdio`, Wine `wine_stdio` & VM `tcp`), and Linux SocketCAN (`AF_CAN` + software ISO-TP)
 - [x] JSONL audit logging (`logs/audit.jsonl`) and strict gitignore separation for personal data (`config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, `backups/`)
 
 ---
 
 ## Phase 1 — Read-Only OBD II / UDS MVP & Auto-Discovery (Done)
 
-- [x] Adapter & USB diagnostics (`get_connection_status`, `obd-bench-check`, sysfs `18e1:*` & `/dev/ttyACM*` probe, automatic connection retry)
+- [x] Adapter, setup & USB/Registry diagnostics (`obd-mcp-setup` wizard, `uvx` packaging, `get_connection_status`, `obd-bench-check`, Linux sysfs `18e1:*` & `/dev/ttyACM*` probe, Windows `PassThruSupport.04.04` Registry discovery, automatic connection retry)
 - [x] ECU listing, live reachability probing, and identification (`list_ecus`, `read_ecu_info` incl. `0xF180` boot SW & `0xF18C` serial number, live supported OBD II PID discovery)
 - [x] Fault memory reading (`read_dtcs` with OBD II `0x03`/`0x07`/`0x0A` + UDS `0x19 0x02`, status mask `0x2F` filtering non-fault `0x40`/`0x50` entries, optional `deduplicate=True`)
 - [x] Built-in SAE J2012 DTC fallback table and ISO 14229-1 Annex D Failure Type Byte (FTB) decoder (`src/obd_mcp/protocol/dtc_standard.py`)
@@ -47,16 +47,16 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 - [x] `read_uds_dtc_details` (`0x19 0x04` / `0x19 0x06`), `read_obd_readiness`, `read_uds_did` (`0x22`), and `read_dtcs(deduplicate=True)`
 - [x] `discover_uds_dids` (bounded section scan with token bucket) and `switch_vehicle_profile`
 - [x] `add_ecu_signal` live profile persistence & query verification (22 UDS signals added & verified via `read_snapshot` across 5 ECUs)
-- [ ] `add_ecu_signals_batch`, `add_ecu_identification_did`, and `add_platform_dtcs` live hardware verification
-- [ ] `discover_ecus` extended modes (29-bit CAN `extended_addressing=True` and alternative `rx_offsets`)
-- [ ] `j2534_dll_bridge` (`mode: "wine_stdio"` and `mode: "tcp"` via Windows VM, including MS-CAN pins 3/11 at 125 kbps)
-- [ ] `socketcan` (`can0` via `mongoose-socketcan`)
+- [x] `add_ecu_signals_batch`, `add_ecu_identification_did`, and `add_platform_dtcs` live hardware verification
+- [x] `discover_ecus` extended modes (29-bit CAN `extended_addressing=True` and alternative `rx_offsets`)
+- [ ] `j2534_dll_bridge` (`mode: "win32_stdio"` on Windows, `mode: "wine_stdio"`, and `mode: "tcp"` via Windows VM, including MS-CAN pins 3/11 at 125 kbps)
+- [x] `socketcan` (`can0` via `mongoose-socketcan`)
 - [ ] `prepare_clear_dtcs` / `clear_dtcs` (`safety.allow_clear_dtcs: true` opt-in flow with pre-clear DTC + freeze-frame backup)
-- [ ] `--transport http` (streamable HTTP mode) and `OBD_TRANSPORT_BACKEND` / `OBD_VEHICLE_PROFILE` env overrides
+- [x] `--transport http` (streamable HTTP mode) and `OBD_TRANSPORT_BACKEND` / `OBD_VEHICLE_PROFILE` env overrides
 
 ---
 
-## Phase 3 — Tier-1 Active Diagnostic / Actuator Tests (In Progress — Pending Hardware Verification)
+## Phase 3 — Tier-1 Active Diagnostic / Actuator Tests (In Progress)
 
 - [x] Profile-whitelisted actuator & routine definitions (`0x2F InputOutputControlByIdentifier`, `0x31 RoutineControl`) requiring `verified: true`
 - [x] `ActiveTestRegistry` tracking two-phase activate/deactivate sessions (max 1 active test per ECU)
@@ -75,3 +75,13 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 - [ ] Verify MS-CAN modules once native or bridged MS-CAN is active
 - [ ] Optional OBDb importer (pending maintainer contact / license confirmation) to fetch & convert verified vehicle signals into `profiles/`
 - [ ] Add community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
+
+---
+
+## Future Outlook (Non-Binding Long-Term Vision)
+
+Longer-term ideas kept deliberately out of active milestones until Phase 2/3 verification is complete:
+
+- **Standalone Windows `.exe` & tray helper:** Optional PyInstaller/Nuitka `.exe` bundle with a lightweight status/setup tray UI (including a visible Emergency Stop button for active Tier-1 tests).
+- **Broader adapter & protocol coverage:** `elm327`/STN backend (USB/BT/Wi-Fi), ISO-TP extended addressing (`N_TA`) for gateway-routed ECUs (e.g. BMW F30), DoIP/ENET, and raw-CAN OEM protocol support (e.g. Volvo P2 D2).
+- **Optional Rust port & Android app:** Keep YAML/JSON/MCP schemas language-agnostic so hot transport/recorder paths (PyO3) or the full server (`rmcp`) can later move to Rust, enabling a clean native Android app (`uniffi` + Kotlin) for on-device diagnostics.

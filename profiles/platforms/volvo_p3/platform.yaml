@@ -1,21 +1,27 @@
 id: p3
-name: "Volvo P3 Platform"
-description: >-
-  Volvo P3 / Ford EUCD vehicle platform (V70 III, XC70 III, S80 II, XC60 I, S60 II, V60 I).
-  Standard HS-CAN (500 kbps, OBD II pins 6/14) and MS-CAN (125 kbps, OBD II pins 3/11).
+name: Volvo P3 Platform
+description: Volvo P3 / Ford EUCD vehicle platform (V70 III, XC70 III, S80 II, XC60
+  I, S60 II, V60 I). Standard HS-CAN (500 kbps, OBD II pins 6/14) and MS-CAN (125
+  kbps, OBD II pins 3/11).
 gateway_ecu: null
 buses:
-  - id: hs_can
-    name: "High-Speed CAN (Powertrain & Chassis)"
-    baudrate: 500000
-    obd_pins: [6, 14]
-    j2534_protocol: ISO15765
-    max_requests_per_sec: 20.0
-    notes: "Standard OBD II pins 6/14."
-  - id: ms_can
-    name: "Medium-Speed CAN (Body & Comfort)"
-    baudrate: 125000
-    obd_pins: [3, 11]
-    j2534_protocol: ISO15765_PS
-    max_requests_per_sec: 8.0
-    notes: "Requires J2534-2 pin switching on pins 3/11."
+- id: hs_can
+  name: High-Speed CAN (Powertrain & Chassis)
+  baudrate: 500000
+  obd_pins:
+  - 6
+  - 14
+  j2534_protocol: ISO15765
+  max_requests_per_sec: 20.0
+  notes: Standard OBD II pins 6/14.
+- id: ms_can
+  name: Medium-Speed CAN (Body & Comfort)
+  baudrate: 125000
+  obd_pins:
+  - 3
+  - 11
+  j2534_protocol: ISO15765_PS
+  max_requests_per_sec: 8.0
+  notes: Requires J2534-2 pin switching on pins 3/11.
+dtcs:
+  P0409: Exhaust Gas Recirculation (EGR) Sensor A Circuit

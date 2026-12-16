@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from obd_mcp.transport.windows_j2534 import discover_windows_j2534_drivers
 
 DREW_TECH_VID = "18e1"
 KNOWN_MONGOOSE_PIDS: dict[str, str] = {
@@ -37,7 +40,27 @@ def _read_sysfs_text(path: Path) -> str | None:
 
 
 def probe_mongoose_usb(preferred_serial: str | None = "/dev/ttyACM0") -> UsbProbeResult:
-    """Inspect Linux `/sys/bus/usb/devices` for a connected Drew Technologies Mongoose adapter."""
+    """Inspect Linux sysfs or Windows J2534 Registry for a connected diagnostic adapter."""
+    if sys.platform == "win32":
+        drivers = discover_windows_j2534_drivers()
+        existing = [d for d in drivers if d.exists_on_disk]
+        if existing:
+            primary = existing[0]
+            return UsbProbeResult(
+                detected=True,
+                description=f"{primary.vendor} — {primary.name} ({primary.arch} J2534 DLL)",
+                serial_device=primary.function_library,
+                serial_readable=True,
+            )
+        return UsbProbeResult(
+            detected=False,
+            permission_hint=(
+                "No installed Windows J2534 PassThru driver found in Registry "
+                "(HKLM\\SOFTWARE\\WOW6432Node\\PassThruSupport.04.04). "
+                "Install your J2534 adapter driver and run `obd-mcp-setup`."
+            ),
+        )
+
     usb_root = Path("/sys/bus/usb/devices")
     detected_vid_pid: str | None = None
     description: str | None = None

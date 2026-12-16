@@ -4173,3 +4173,23 @@ signals:
     decimals: 0
   verified: false
   source: live_uds_discovery_2026-12-15
+- id: unknown_did_db1d
+  name: Unknown DID 0xDB1D
+  did: 56093
+  category: unknown
+  description: Unverified UDS DID 0xDB1D (128B block), added via add_ecu_signals_batch.
+  scaling:
+    kind: raw_hex
+    byte_length: 128
+  verified: false
+  source: live_uds_discovery
+- id: unknown_did_dbd1
+  name: Unknown DID 0xDBD1
+  did: 56273
+  category: unknown
+  description: Unverified UDS DID 0xDBD1 (76B block), added via add_ecu_signals_batch.
+  scaling:
+    kind: raw_hex
+    byte_length: 76
+  verified: false
+  source: live_uds_discovery

@@ -203,10 +203,10 @@ def _summarize_series(
 
         notes: list[str] = []
         if sig_id == "engine_rpm" and max_v >= 400.0 and min_v <= 50.0:
-            notes.append(f"Motordrehzahl fiel bei t={min_t:.2f}s auf {min_v:.0f} rpm (Absterben/Stall erkannt).")
+            notes.append(f"Engine RPM dropped to {min_v:.0f} rpm at t={min_t:.2f}s (stall detected).")
         elif max_v != min_v and abs(max_step) > 0.25 * (max_v - min_v):
             notes.append(
-                f"Starker Sprung ({max_step:+.2f} {units.get(sig_id, '')}) bei t={max_step_t:.2f}s."
+                f"Sharp step ({max_step:+.2f} {units.get(sig_id, '')}) at t={max_step_t:.2f}s."
             )
 
         summary[sig_id] = {

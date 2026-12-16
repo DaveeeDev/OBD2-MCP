@@ -13,7 +13,7 @@ from obd_mcp.errors import ConfigurationError
 
 TransportBackendName = Literal["mock", "j2534_native", "j2534_dll_bridge", "socketcan"]
 MockScenarioName = Literal["normal_idle", "braking_stall_d5", "no_vehicle"]
-DllBridgeMode = Literal["wine_stdio", "tcp"]
+DllBridgeMode = Literal["wine_stdio", "win32_stdio", "tcp"]
 
 
 class VehicleConfig(BaseModel):
@@ -49,9 +49,7 @@ class J2534DllBridgeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: DllBridgeMode = "wine_stdio"
-    dll_path: str = (
-        r"C:\Program Files (x86)\Drew Technologies, Inc\J2534\MongoosePro JLR\monpa432.dll"
-    )
+    dll_path: str = "auto"
     wine_binary: str = "wine"
     wine_prefix: str | None = None
     win32_python: str = r"C:\Python311-32\python.exe"

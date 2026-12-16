@@ -9,32 +9,71 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that le
 
 ## Requirements
 
-- Linux with Python 3.11+
+- **Linux** or **Windows** (Python 3.11+, or [`uv`](https://docs.astral.sh/uv/) for one-command `uvx` launch)
 - A supported OBD II adapter:
-  - **J2534 PassThru** (tested with MongoosePro JLR `18e1:0104` via native Linux driver or Windows DLL bridge)
-  - **SocketCAN** (`can0`)
+  - **J2534 PassThru** (tested on Linux with MongoosePro JLR `18e1:0104` via native `.so`; on Windows with any installed 32-bit J2534 PassThru driver via local `win32_stdio` bridge)
+  - **SocketCAN** (`can0` on Linux)
 
 ## Installation
 
+Download the repository (via `git clone https://github.com/DaveeeDev/OBD2-MCP.git` or GitHub **Code → Download ZIP** and extract it), then open a terminal (Linux) or PowerShell (Windows) inside the `OBD2-MCP` folder.
+
+- **Windows prerequisites:** Install your J2534 adapter's official Windows driver and 32-bit Python 3.11+ (needed to load 32-bit J2534 vendor DLLs).
+- **Linux prerequisites:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
+
+### Option 1: Quick Setup with `uvx` (Recommended)
+
+Install [`uv`](https://docs.astral.sh/uv/) if you do not have it yet, then run setup and the desk check:
+
 ```bash
-git clone https://github.com/DaveeeDev/OBD2-MCP.git
-cd OBD2-MCP
-python3 -m venv .venv
-.venv/bin/pip install -e .
-cp config/server.example.yaml config/server.yaml
+uvx --from . obd-mcp-setup --uvx
+uvx --from . obd-bench-check
 ```
 
-Then follow [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) to set up your adapter driver and choose `j2534_native`, `j2534_dll_bridge`, or `socketcan` in `config/server.yaml`.
+`obd-mcp-setup` detects your OS and installed drivers (Windows Registry `PassThruSupport.04.04` or Linux native `.so` / SocketCAN), writes `config/server.yaml` with safe read-only defaults, and prints the ready-to-paste MCP client config:
 
-Verify your adapter on the desk before plugging into the car:
+```json
+{
+  "mcpServers": {
+    "obd2": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/DaveeeDev/OBD2-MCP.git",
+        "obd-mcp-server",
+        "--config",
+        "/path/to/OBD2-MCP/config/server.yaml"
+      ]
+    }
+  }
+}
+```
+
+### Option 2: Manual Setup with `.venv`
+
+#### Linux
 
 ```bash
+python3 -m venv .venv
+.venv/bin/pip install -e .
+.venv/bin/obd-mcp-setup
 .venv/bin/obd-bench-check
 ```
 
-## Connect to Your MCP Client
+#### Windows (PowerShell)
 
-Add the server to your MCP client config (VS Code, Antigravity, Claude Desktop, etc.):
+```powershell
+python -m venv .venv
+.\.venv\Scripts\pip install -e .
+.\.venv\Scripts\obd-mcp-setup
+.\.venv\Scripts\obd-bench-check
+```
+
+`obd-mcp-setup` lists installed Windows J2534 drivers from the Registry and configures `mode: "win32_stdio"` (a local 32-bit subprocess over stdin/stdout — no Wine and no open TCP ports).
+
+#### Connect to Your MCP Client (`.venv`)
+
+Add the server to your MCP client config (VS Code `.vscode/mcp.json`, Claude Desktop, Antigravity, Cursor, etc.):
 
 ```json
 {
@@ -46,6 +85,8 @@ Add the server to your MCP client config (VS Code, Antigravity, Claude Desktop, 
   }
 }
 ```
+
+*(On Windows, use `C:\path\to\OBD2-MCP\.venv\Scripts\obd-mcp-server.exe` and `C:\path\to\OBD2-MCP\config\server.yaml` — escape backslashes as `\\` inside JSON — or use the `uvx` config printed by `obd-mcp-setup`.)*
 
 ## Getting Started
 
@@ -63,3 +104,7 @@ Add the server to your MCP client config (VS Code, Antigravity, Claude Desktop, 
 > **Safety note:** Never look at or operate your laptop while driving. Use a passenger or start a timed recording while stationary before driving.
 
 See [PLAN.md](PLAN.md) for current feature status, live-tested functionality, and upcoming milestones. Your local `config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, and `backups/` are gitignored so private vehicle data stays on your machine.
+
+## License
+
+Licensed under [GPL-3.0](LICENSE). Building a commercial/closed-source app? Contact me via [GitHub Issues](https://github.com/DaveeeDev/OBD2-MCP/issues) for a commercial license.

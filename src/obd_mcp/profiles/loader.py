@@ -24,17 +24,17 @@ TModel = TypeVar("TModel", bound=BaseModel)
 
 def _load_yaml_model(path: Path, model_cls: type[TModel]) -> TModel:
     if not path.is_file():
-        raise ProfileValidationError(f"Profildatei nicht gefunden: {path}")
+        raise ProfileValidationError(f"Profile file not found: {path}")
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
-        raise ProfileValidationError(f"YAML-Fehler in {path}: {exc}") from exc
+        raise ProfileValidationError(f"YAML error in {path}: {exc}") from exc
     if not isinstance(raw, dict):
-        raise ProfileValidationError(f"Profildatei muss ein YAML-Mapping sein: {path}")
+        raise ProfileValidationError(f"Profile file must be a YAML mapping: {path}")
     try:
         return model_cls.model_validate(raw)
     except ValidationError as exc:
-        raise ProfileValidationError(f"Schema-Fehler in {path}:\n{exc}") from exc
+        raise ProfileValidationError(f"Schema error in {path}:\n{exc}") from exc
 
 
 def _resolve_profile_ref(ref: str, *, profiles_root: Path, relative_to: Path) -> Path:
@@ -110,8 +110,8 @@ def load_vehicle_profile(vehicle_profile_path: str | Path) -> VehicleProfile:
 
     if platform.gateway_ecu is not None and platform.gateway_ecu not in ecus_by_id:
         raise ProfileValidationError(
-            f"Platform '{platform.id}' definiert gateway_ecu='{platform.gateway_ecu}', "
-            f"aber diese ECU ist nicht im Fahrzeugprofil geladen."
+            f"Platform '{platform.id}' defines gateway_ecu='{platform.gateway_ecu}', "
+            f"but that ECU is not loaded in the vehicle profile."
         )
 
     dtc_descriptions: dict[str, str] = {

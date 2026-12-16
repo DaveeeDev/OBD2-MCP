@@ -30,11 +30,12 @@ transport:
     # Attempt MS-CAN (pins 3/11, 125 kbps) on connect; cleanly degrades to HS-CAN-only if unsupported
     enable_ms_can: true
 
-  # Options for `j2534_dll_bridge` (official Windows 32-bit J2534 DLL via Wine or Windows VM)
+  # Options for `j2534_dll_bridge` (Windows 32-bit J2534 DLL: local Windows, Wine, or VM TCP)
   j2534_dll_bridge:
-    # Mode: "wine_stdio" (local Wine) | "tcp" (Windows VM TCP bridge)
+    # Mode: "win32_stdio" (native Windows) | "wine_stdio" (Linux Wine) | "tcp" (Windows VM TCP bridge)
     mode: "wine_stdio"
-    dll_path: "C:\\Program Files (x86)\\Drew Technologies, Inc\\J2534\\MongoosePro JLR\\monpa432.dll"
+    # Set to "auto" on Windows to auto-detect from Registry (PassThruSupport.04.04), or provide an explicit DLL path
+    dll_path: "auto"
     wine_binary: "wine"
     wine_prefix: null
     win32_python: "C:\\Python311-32\\python.exe"

@@ -7,6 +7,7 @@ name = "obd-mcp-server"
 version = "0.1.0"
 description = "Safe, vehicle-profile-driven OBD II / UDS MCP Server for AI-assisted automotive diagnostics"
 readme = "README.md"
+license = "GPL-3.0-only"
 requires-python = ">=3.11"
 keywords = ["mcp", "obd2", "uds", "j2534", "socketcan", "automotive", "diagnostics", "fastmcp"]
 dependencies = [
@@ -27,6 +28,7 @@ dev = [
 [project.scripts]
 obd-mcp-server = "obd_mcp.mcp.server:main"
 obd-bench-check = "obd_mcp.cli:bench_check_main"
+obd-mcp-setup = "obd_mcp.setup_wizard:setup_main"
 
 [project.urls]
 Homepage = "https://github.com/DaveeeDev/OBD2-MCP"

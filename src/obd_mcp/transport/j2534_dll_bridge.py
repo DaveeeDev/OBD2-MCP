@@ -30,6 +30,10 @@ from obd_mcp.transport.base import (
     TransportAdapter,
 )
 from obd_mcp.transport.usb_probe import probe_mongoose_usb
+from obd_mcp.transport.windows_j2534 import (
+    find_default_windows_j2534_dll,
+    find_win32_python_executable,
+)
 
 
 class J2534DllBridgeTransport(TransportAdapter):
@@ -54,7 +58,62 @@ class J2534DllBridgeTransport(TransportAdapter):
     def backend_name(self) -> str:
         return "j2534_dll_bridge"
 
+    def _resolve_dll_path(self) -> str:
+        raw = self._config.dll_path.strip()
+        if raw and raw.lower() != "auto":
+            return raw
+        discovered = find_default_windows_j2534_dll()
+        if discovered:
+            return discovered
+        raise AdapterDisconnectedError(
+            "No Windows J2534 DLL configured and none found in Windows Registry "
+            "(PassThruSupport.04.04). Set `transport.j2534_dll_bridge.dll_path` or run `obd-mcp-setup`."
+        )
+
+    def _resolve_bridge_script(self) -> Path:
+        script_path = Path(self._config.bridge_script)
+        if not script_path.is_absolute():
+            script_path = (self._project_root / script_path).resolve()
+        if script_path.is_file():
+            return script_path
+        # Fallback to packaged script when installed via pip / uvx
+        packaged = Path(__file__).resolve().with_name("win32_bridge_worker.py")
+        if packaged.is_file():
+            return packaged
+        raise AdapterDisconnectedError(f"J2534 bridge script not found: {script_path}")
+
     def _start_connection(self) -> None:
+        if self._config.mode == "win32_stdio":
+            if self._proc is not None and self._proc.poll() is None:
+                return
+            py_exe = find_win32_python_executable(self._config.win32_python)
+            if py_exe is None:
+                raise AdapterDisconnectedError(
+                    "No 32-bit Windows Python executable found for `win32_stdio` J2534 bridge. "
+                    "Install 32-bit Python 3.11+ or set `transport.j2534_dll_bridge.win32_python`."
+                )
+            script_path = self._resolve_bridge_script()
+            dll_path = self._resolve_dll_path()
+            cmd = (
+                [py_exe, "-3-32", str(script_path), "--dll", dll_path, "--stdio"]
+                if Path(py_exe).name.lower() in ("py", "py.exe")
+                else [py_exe, str(script_path), "--dll", dll_path, "--stdio"]
+            )
+            try:
+                self._proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=1,
+                )
+            except OSError as exc:
+                raise AdapterDisconnectedError(
+                    f"Failed to start local Windows 32-bit J2534 bridge: {exc}"
+                ) from exc
+            return
+
         if self._config.mode == "wine_stdio":
             if self._proc is not None and self._proc.poll() is None:
                 return
@@ -64,11 +123,8 @@ class J2534DllBridgeTransport(TransportAdapter):
                     f"Wine binary '{self._config.wine_binary}' not found. "
                     "See `docs/LINUX_DRIVER_SETUP.md` (Option B) for the DLL compatibility layer."
                 )
-            script_path = Path(self._config.bridge_script)
-            if not script_path.is_absolute():
-                script_path = (self._project_root / script_path).resolve()
-            if not script_path.is_file():
-                raise AdapterDisconnectedError(f"J2534-Bridge-Skript nicht gefunden: {script_path}")
+            script_path = self._resolve_bridge_script()
+            dll_path = self._resolve_dll_path()
 
             env = os.environ.copy()
             if self._config.wine_prefix:
@@ -80,7 +136,7 @@ class J2534DllBridgeTransport(TransportAdapter):
                 self._config.win32_python,
                 str(script_path),
                 "--dll",
-                self._config.dll_path,
+                dll_path,
                 "--stdio",
             ]
             try:
@@ -95,7 +151,7 @@ class J2534DllBridgeTransport(TransportAdapter):
                 )
             except OSError as exc:
                 raise AdapterDisconnectedError(
-                    f"Start der Wine-J2534-Bridge fehlgeschlagen: {exc}"
+                    f"Failed to start Wine J2534 bridge: {exc}"
                 ) from exc
             return
 
@@ -110,8 +166,8 @@ class J2534DllBridgeTransport(TransportAdapter):
             sock.settimeout(self._config.rpc_timeout_sec)
         except OSError as exc:
             raise AdapterDisconnectedError(
-                f"TCP-Verbindung zur Windows-J2534-Bridge ({self._config.tcp_host}:{self._config.tcp_port}) "
-                f"fehlgeschlagen: {exc}"
+                f"TCP connection to Windows J2534 bridge ({self._config.tcp_host}:{self._config.tcp_port}) "
+                f"failed: {exc}"
             ) from exc
         self._sock = sock
         self._sock_rfile = sock.makefile("r", encoding="utf-8")
@@ -124,7 +180,7 @@ class J2534DllBridgeTransport(TransportAdapter):
         line = json.dumps(req) + "\n"
 
         try:
-            if self._config.mode == "wine_stdio":
+            if self._config.mode in ("wine_stdio", "win32_stdio"):
                 assert self._proc is not None
                 assert self._proc.stdin is not None and self._proc.stdout is not None
                 self._proc.stdin.write(line)
@@ -135,7 +191,7 @@ class J2534DllBridgeTransport(TransportAdapter):
                     if self._proc.stderr is not None:
                         stderr_out = self._proc.stderr.read().strip()
                     raise AdapterDisconnectedError(
-                        f"Wine-J2534-Bridge wurde unerwartet beendet. Details: {stderr_out or 'keine Ausgabe'}"
+                        f"J2534 DLL bridge exited unexpectedly. Details: {stderr_out or 'no output'}"
                     )
             else:
                 assert self._sock_wfile is not None and self._sock_rfile is not None
@@ -144,14 +200,14 @@ class J2534DllBridgeTransport(TransportAdapter):
                 raw_resp = self._sock_rfile.readline()
                 if not raw_resp:
                     raise AdapterDisconnectedError(
-                        "TCP-Verbindung zur Windows-J2534-Bridge wurde getrennt."
+                        "TCP connection to Windows J2534 bridge was closed."
                     )
         except TimeoutError as exc:
             raise ProtocolTimeoutError(
-                f"J2534-DLL-Bridge Timeout bei '{method}' nach {self._config.rpc_timeout_sec}s."
+                f"J2534 DLL bridge timeout on '{method}' after {self._config.rpc_timeout_sec}s."
             ) from exc
         except OSError as exc:
-            raise AdapterDisconnectedError(f"J2534-DLL-Bridge I/O-Fehler: {exc}") from exc
+            raise AdapterDisconnectedError(f"J2534 DLL bridge I/O error: {exc}") from exc
 
         try:
             parsed: dict[str, Any] = json.loads(raw_resp)
@@ -178,10 +234,15 @@ class J2534DllBridgeTransport(TransportAdapter):
         last_exc: AdapterDisconnectedError | None = None
         for attempt in range(2):
             try:
+                resolved_dll = (
+                    self._resolve_dll_path()
+                    if self._config.mode in ("win32_stdio", "wine_stdio")
+                    else self._config.dll_path
+                )
                 res = self._rpc(
                     "open",
                     {
-                        "dll_path": self._config.dll_path,
+                        "dll_path": resolved_dll,
                         "enable_ms_can": self._config.enable_ms_can,
                     },
                 )

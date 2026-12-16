@@ -595,3 +595,29 @@ def test_add_ecu_identification_did_refuses_base_and_saves_custom(tmp_path: Path
     unfiltered = service.list_available_signals(ecu_id="ecm", include_unverified=True)
     ecm_ids_all = {s["id"] for s in unfiltered["signals_by_ecu"]["ecm"]}  # type: ignore[index]
     assert "big_raw_block" in ecm_ids_all
+
+
+def test_windows_j2534_and_setup_wizard_non_interactive(tmp_path: Path) -> None:
+    from obd_mcp.setup_wizard import build_mcp_client_snippet, setup_main
+    from obd_mcp.transport.windows_j2534 import discover_windows_j2534_drivers
+
+    # On Linux, Windows Registry discovery cleanly returns []
+    assert isinstance(discover_windows_j2534_drivers(), list)
+
+    dll_win32 = create_transport(
+        TransportConfig(
+            backend="j2534_dll_bridge",
+            j2534_dll_bridge=J2534DllBridgeConfig(mode="win32_stdio", dll_path="auto"),
+        ),
+        project_root=PROJECT_ROOT,
+    )
+    assert isinstance(dll_win32, J2534DllBridgeTransport)
+
+    setup_main(["--project-root", str(tmp_path), "--non-interactive", "--uvx"])
+    cfg_file = tmp_path / "config" / "server.yaml"
+    assert cfg_file.is_file()
+    text = cfg_file.read_text(encoding="utf-8")
+    assert "allow_clear_dtcs: false" in text
+
+    snippet = build_mcp_client_snippet(project_root=tmp_path, use_uvx=True)
+    assert snippet["obd2"]["command"] == "uvx"  # type: ignore[index]
