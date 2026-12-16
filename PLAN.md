@@ -78,10 +78,26 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 
 ---
 
-## Future Outlook (Non-Binding Long-Term Vision)
+## Phase 5 — Broader Adapter & Protocol Coverage (Planned)
 
-Longer-term ideas kept deliberately out of active milestones until Phase 2/3 verification is complete:
+- [ ] `elm327` / STN11xx / STN21xx transport backend (USB serial, Bluetooth, Wi-Fi TCP) with capability probing and graceful fallback on basic ELM clones
+- [ ] ISO 15765-2 extended addressing (`N_TA` byte) for gateway-routed ECUs (e.g. BMW F30 / F31 behind FEM / ZGW)
+- [ ] DoIP (ISO 13400 / ENET) transport backend for Ethernet-connected vehicles
+- [ ] Raw-CAN OEM protocol support (e.g. Volvo P2 29-bit D2 protocol) gated behind dedicated read-only `SafetyFirewall` rules
 
-- **Standalone Windows `.exe` & tray helper:** Optional PyInstaller/Nuitka `.exe` bundle with a lightweight status/setup tray UI (including a visible Emergency Stop button for active Tier-1 tests).
-- **Broader adapter & protocol coverage:** `elm327`/STN backend (USB/BT/Wi-Fi), ISO-TP extended addressing (`N_TA`) for gateway-routed ECUs (e.g. BMW F30), DoIP/ENET, and raw-CAN OEM protocol support (e.g. Volvo P2 D2).
-- **Optional Rust port & Android app:** Keep YAML/JSON/MCP schemas language-agnostic so hot transport/recorder paths (PyO3) or the full server (`rmcp`) can later move to Rust, enabling a clean native Android app (`uniffi` + Kotlin) for on-device diagnostics.
+---
+
+## Phase 6 — Rust Port Roadmap (Planned)
+
+Developed on a dedicated branch (`feat/rust-port`) while keeping the Python `main` branch stable until live-vehicle verification passes:
+
+- [ ] **Stage 1 (Offline Core):** Cargo workspace (`obd-core`, `obd-safety`, `obd-protocol`), `serde` YAML profile/config parity, ported `SafetyFirewall` + negative security tests, DTC/FTB/scaling decoders, and `MockVehicleTransport`
+- [ ] **Stage 2 (Server, Recorder & CLI):** `rmcp` (`tokio`) MCP server matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, and single `obd-mcp` binary (`serve`, `bench-check`, `setup` — removing `uv`/Python runtime dependency on Linux)
+- [ ] **Stage 3 (Hardware Transports & Cutover):** Native Linux J2534 (`libloading`) + `socketcan`, native Windows 32-bit/bridged J2534 (`winreg` `PassThruSupport.04.04` without 32-bit Python), ELM327/STN, and DoIP; verify on live vehicle before switching `main` and installers
+
+---
+
+## Phase 7 — Desktop & Mobile UI (Planned — Post-Rust)
+
+- [ ] **Windows Setup Wizard & Tray App (`.exe`):** Lightweight native Rust GUI (`egui`/`eframe` + `tray-icon` or `tauri`) for server start/stop, adapter & `VBatt` status, driver/profile selection, `allow_clear_dtcs` toggle, one-click MCP config copy, and a visible Emergency Stop button *(Linux remains CLI-only via `obd-mcp setup` + `install.sh`)*
+- [ ] **Android App:** Native Kotlin UI backed by the shared Rust core via `uniffi` for on-device BLE/Wi-Fi/USB-OTG diagnostics *(with optional future iOS SwiftUI target via `uniffi` + BLE/ENET-Wi-Fi)*
