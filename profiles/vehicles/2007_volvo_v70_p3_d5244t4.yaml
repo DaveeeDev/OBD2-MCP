@@ -13,4 +13,13 @@ ecus:
   - platforms/volvo_p3/pbm.yaml
   - platforms/volvo_p3/bcm.yaml
   - platforms/volvo_p3/sasm.yaml
+  - platforms/volvo_p3/dim.yaml
+  - platforms/volvo_p3/ccm.yaml
+  - platforms/volvo_p3/srs.yaml
+  - platforms/volvo_p3/ddm.yaml
+  - platforms/volvo_p3/pdm.yaml
+  - platforms/volvo_p3/pot.yaml
+  - platforms/volvo_p3/icm.yaml
+  - platforms/volvo_p3/trm.yaml
+  - platforms/volvo_p3/iam.yaml
 dtc_overrides: []

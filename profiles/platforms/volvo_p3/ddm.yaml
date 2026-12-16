@@ -1,0 +1,21 @@
+id: ddm
+name: Driver Door Module (DDM)
+role: Driver door window, mirror & lock control
+bus: ms_can
+tx_id: 1856
+rx_id: 1864
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids:
+- 61840
+- 61824
+- 61832
+- 61836
+- 61841
+verified: true
+source: Auto-discovered live on Volvo P3 (2026-12-16)
+notes: HW 7G9T-14C235-BA, SW 7G9T-14C064-AC, Boot CGS-NECV850-5.03.16
+signals: []

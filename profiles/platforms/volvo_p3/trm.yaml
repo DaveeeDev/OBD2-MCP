@@ -1,0 +1,20 @@
+id: trm
+name: Trailer Module (TRM)
+role: Trailer / towbar lighting & interface module
+bus: ms_can
+tx_id: 1937
+rx_id: 1945
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids:
+- 61824
+- 61832
+- 61836
+- 61841
+verified: true
+source: Auto-discovered live on Volvo P3 (2026-12-16)
+notes: HW 6G9N-14C279-AC, SW 6G9N-14C280-AB, Boot CGS-S12D64b-5.03.01
+signals: []

@@ -1,0 +1,18 @@
+id: icm
+name: Information Center Module (ICM)
+role: Infotainment center control module
+bus: ms_can
+tx_id: 1924
+rx_id: 1932
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids:
+- 61824
+- 61836
+verified: true
+source: Auto-discovered live on Volvo P3 (2026-12-16)
+notes: Boot 6W83-14C517-AA13, Serial 000004066030
+signals: []

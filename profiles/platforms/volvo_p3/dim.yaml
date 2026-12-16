@@ -1,0 +1,18 @@
+id: dim
+name: Driver Information Module (DIM)
+role: Instrument cluster & driver display
+bus: ms_can
+tx_id: 1824
+rx_id: 1832
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids:
+- 61824
+- 61836
+verified: true
+source: Auto-discovered live on Volvo P3 (2026-12-16)
+notes: Boot CGS-S12H256a-5.04.06, Serial 000000074426
+signals: []

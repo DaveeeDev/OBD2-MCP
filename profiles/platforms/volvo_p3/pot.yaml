@@ -1,0 +1,17 @@
+id: pot
+name: Power Operated Tailgate Module (POT / RGTM)
+role: Rear tailgate control module
+bus: ms_can
+tx_id: 1909
+rx_id: 1917
+supports_obd2: false
+supports_uds: true
+supports_multi_did: false
+max_dids_per_request: 1
+inherit_obd2_base: false
+identification_dids:
+- 61836
+verified: true
+source: Auto-discovered live on Volvo P3 (2026-12-16)
+notes: Serial 000048006469
+signals: []
