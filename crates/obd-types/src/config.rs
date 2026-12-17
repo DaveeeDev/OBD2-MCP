@@ -409,14 +409,34 @@ pub fn find_project_root(start: Option<&Path>) -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-/// Resolve a relative path against `project_root` unless already absolute.
+/// Strip Windows verbatim `\\?\` prefix if `canonicalize` added one.
+pub fn clean_path(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// Resolve a relative path against `project_root` unless already absolute, returning a clean path.
 pub fn resolve_project_path(raw_path: &str, project_root: &Path) -> PathBuf {
     let p = Path::new(raw_path);
-    if p.is_absolute() {
+    let combined = if p.is_absolute() {
         p.to_path_buf()
     } else {
         project_root.join(p)
-    }
+    };
+    clean_path(&combined)
+}
+
+/// Convert a potentially relative path into a clean absolute path string anchored at `project_root`.
+pub fn absolutize_project_path(raw_path: &str, project_root: &Path) -> String {
+    let abs_root = std::fs::canonicalize(project_root)
+        .map_or_else(|_| clean_path(project_root), |p| clean_path(&p));
+    resolve_project_path(raw_path, &abs_root)
+        .display()
+        .to_string()
 }
 
 /// Load `ServerConfig` from an explicit path, `config/server.yaml`, or `config/server.example.yaml`,
@@ -486,5 +506,15 @@ pub fn load_server_config(config_path: Option<&Path>) -> Result<(ServerConfig, P
     }
 
     config.validate()?;
-    Ok((config, root))
+    let final_root = if root.join("profiles").is_dir() {
+        root
+    } else {
+        let profile_hint = Path::new(&config.vehicle.profile);
+        if profile_hint.is_absolute() {
+            find_project_root(profile_hint.parent())
+        } else {
+            root
+        }
+    };
+    Ok((config, final_root))
 }

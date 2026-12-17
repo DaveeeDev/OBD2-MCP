@@ -10,7 +10,8 @@ pub mod transport;
 pub use config::{
     DllBridgeMode, J2534DllBridgeConfig, J2534NativeConfig, MockScenarioName, MockTransportConfig,
     SafetyPolicyConfig, ServerConfig, SocketCanConfig, StorageConfig, TransportBackendName,
-    TransportConfig, VehicleConfig, find_project_root, load_server_config, resolve_project_path,
+    TransportConfig, VehicleConfig, absolutize_project_path, clean_path, find_project_root,
+    load_server_config, resolve_project_path,
 };
 pub use error::{ObdError, Result};
 pub use profile::{

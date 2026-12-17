@@ -89,4 +89,32 @@ fn cli_bench_check_short_and_mcp_stdio_roundtrip() {
         .expect("read_dtcs JSON text");
     let dtcs_json: Value = serde_json::from_str(dtcs_text).expect("parse dtcs");
     assert!(dtcs_json["total_dtcs"].as_u64().unwrap() >= 1);
+
+    // 3. `obd-mcp setup --non-interactive` writes absolute paths to config/server.yaml
+    let tmp_root = std::env::temp_dir().join(format!("obd_setup_abs_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    std::fs::create_dir_all(&tmp_root).expect("create tmp setup root");
+    let setup = Command::new(bin)
+        .args([
+            "setup",
+            "--project-root",
+            &tmp_root.display().to_string(),
+            "--non-interactive",
+        ])
+        .output()
+        .expect("run obd-mcp setup");
+    assert!(
+        setup.status.success(),
+        "setup failed: {}",
+        String::from_utf8_lossy(&setup.stderr)
+    );
+    let generated_yaml = std::fs::read_to_string(tmp_root.join("config/server.yaml"))
+        .expect("read generated server.yaml");
+    let parsed_cfg: obd_types::ServerConfig =
+        serde_yaml_ng::from_str(&generated_yaml).expect("parse generated server.yaml");
+    assert!(std::path::Path::new(&parsed_cfg.vehicle.profile).is_absolute());
+    assert!(std::path::Path::new(&parsed_cfg.storage.logs_dir).is_absolute());
+    assert!(std::path::Path::new(&parsed_cfg.storage.recordings_dir).is_absolute());
+    assert!(std::path::Path::new(&parsed_cfg.storage.backups_dir).is_absolute());
+    let _ = std::fs::remove_dir_all(&tmp_root);
 }
