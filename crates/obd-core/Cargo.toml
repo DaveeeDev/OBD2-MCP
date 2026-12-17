@@ -1,0 +1,20 @@
+[package]
+name = "obd-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+hex.workspace = true
+obd-protocol = { path = "../obd-protocol" }
+obd-safety = { path = "../obd-safety" }
+obd-types = { path = "../obd-types" }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+uuid.workspace = true

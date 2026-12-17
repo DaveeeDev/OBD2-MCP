@@ -1,0 +1,15 @@
+[package]
+name = "obd-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hex.workspace = true
+obd-safety = { path = "../obd-safety" }
+obd-types = { path = "../obd-types" }
+serde.workspace = true

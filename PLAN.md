@@ -87,12 +87,12 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 
 ---
 
-## Phase 6 — Rust Port Roadmap (Planned)
+## Phase 6 — Rust Port Roadmap (In Progress)
 
 Developed on a dedicated branch (`feat/rust-port`) while keeping the Python `main` branch stable until live-vehicle verification passes:
 
-- [ ] **Stage 1 (Offline Core):** Cargo workspace (`obd-core`, `obd-safety`, `obd-protocol`), `serde` YAML profile/config parity, ported `SafetyFirewall` + negative security tests, DTC/FTB/scaling decoders, and `MockVehicleTransport`
-- [ ] **Stage 2 (Server, Recorder & CLI):** `rmcp` (`tokio`) MCP server matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, and single `obd-mcp` binary (`serve`, `bench-check`, `setup` — removing `uv`/Python runtime dependency on Linux)
+- [x] **Stage 1 (Offline Core):** Cargo workspace (`obd-types`, `obd-safety`, `obd-protocol`, `obd-core`), `serde` YAML profile/config parity, ported `SafetyFirewall` + negative security tests, DTC/FTB/scaling decoders, and `MockVehicleTransport`
+- [x] **Stage 2 (Server, Recorder & CLI):** `rmcp` 3.15 (`tokio` + `axum`) MCP server (`stdio` & Streamable HTTP) matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, single `obd-mcp` binary (`serve`, `bench-check`, `setup`), end-to-end integration test suites, and architecture/data-flow documentation (`docs/DATA_FLOW.md`)
 - [ ] **Stage 3 (Hardware Transports & Cutover):** Native Linux J2534 (`libloading`) + `socketcan`, native Windows 32-bit/bridged J2534 (`winreg` `PassThruSupport.04.04` without 32-bit Python), ELM327/STN, and DoIP; verify on live vehicle before switching `main` and installers
 
 ---
