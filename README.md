@@ -1,4 +1,4 @@
-# OBD2-MCP
+# OBD2-MCP [![M8ven Score](https://m8ven.ai/badge/mcp/daveeedev-obd2-mcp-zc9awv?v=72e6d3be3196f4cfa5fa311f1dd107d0)](https://m8ven.ai/mcp/daveeedev-obd2-mcp-zc9awv?s=readme)
 
 A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that lets your AI assistant safely read fault codes, freeze frames, readiness monitors, and live sensor data from your car over OBD II and UDS.
 
