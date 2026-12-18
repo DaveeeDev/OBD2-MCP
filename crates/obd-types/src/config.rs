@@ -398,15 +398,68 @@ pub fn find_project_root(start: Option<&Path>) -> PathBuf {
     for base in bases {
         let mut cur: Option<&Path> = Some(base.as_path());
         while let Some(dir) = cur {
-            let has_manifest =
-                dir.join("Cargo.toml").is_file() || dir.join("pyproject.toml").is_file();
-            if has_manifest && dir.join("profiles").is_dir() {
+            if dir.join("Cargo.toml").is_file() && dir.join("profiles").is_dir() {
                 return dir.to_path_buf();
             }
             cur = dir.parent();
         }
     }
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Default hidden per-user configuration directory (`~/.config/obd2-mcp` on Linux, `%APPDATA%\OBD2-MCP` on Windows).
+pub fn default_user_config_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(app_data) = std::env::var_os("APPDATA")
+            && !app_data.is_empty()
+        {
+            return PathBuf::from(app_data).join("OBD2-MCP");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME")
+            && !xdg.is_empty()
+        {
+            return PathBuf::from(xdg).join("obd2-mcp");
+        }
+        if let Some(home) = std::env::var_os("HOME")
+            && !home.is_empty()
+        {
+            return PathBuf::from(home).join(".config").join("obd2-mcp");
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Default hidden per-user runtime data directory (`~/.local/share/obd2-mcp` on Linux, `%LOCALAPPDATA%\OBD2-MCP` on Windows).
+pub fn default_user_data_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA")
+            && !local_app_data.is_empty()
+        {
+            return PathBuf::from(local_app_data).join("OBD2-MCP");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME")
+            && !xdg.is_empty()
+        {
+            return PathBuf::from(xdg).join("obd2-mcp");
+        }
+        if let Some(home) = std::env::var_os("HOME")
+            && !home.is_empty()
+        {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("obd2-mcp");
+        }
+    }
+    default_user_config_dir()
 }
 
 /// Strip Windows verbatim `\\?\` prefix if `canonicalize` added one.
@@ -461,9 +514,12 @@ pub fn load_server_config(config_path: Option<&Path>) -> Result<(ServerConfig, P
         Some(resolved)
     } else {
         let local = root.join("config/server.yaml");
+        let user_cfg = default_user_config_dir().join("config/server.yaml");
         let example = root.join("config/server.example.yaml");
         if local.is_file() {
             Some(local)
+        } else if user_cfg.is_file() {
+            Some(user_cfg)
         } else if example.is_file() {
             Some(example)
         } else {

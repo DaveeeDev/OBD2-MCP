@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use obd_types::{TransportBackendName, find_project_root, load_server_config};
+use obd_types::{
+    TransportBackendName, default_user_config_dir, default_user_data_dir, load_server_config,
+};
 use tracing_subscriber::EnvFilter;
 
 use crate::transport_factory::build_cli_runtime;
@@ -140,8 +142,13 @@ async fn main() -> ExitCode {
             project_root,
             non_interactive,
         } => {
-            let root = project_root.unwrap_or_else(|| find_project_root(None));
-            setup::run_setup(&root, non_interactive)
+            if let Some(root) = project_root {
+                setup::run_setup(&root, &root, non_interactive)
+            } else {
+                let cfg_dir = default_user_config_dir();
+                let data_dir = default_user_data_dir();
+                setup::run_setup(&cfg_dir, &data_dir, non_interactive)
+            }
         }
     };
 

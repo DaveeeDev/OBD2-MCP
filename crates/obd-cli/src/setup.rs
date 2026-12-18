@@ -1,8 +1,14 @@
-//! `obd-mcp setup` guided configuration wizard (generates `config/server.yaml` + MCP JSON snippet).
+//! `obd-mcp setup` unified init & configuration wizard.
+//!
+//! 1. Unpacks embedded default `profiles/` and `config/*.example.yaml` into the target
+//!    directory (only creating missing files, never overwriting user-edited profiles).
+//! 2. Guides through adapter/driver selection and vehicle profile preset selection.
+//! 3. Writes `config/server.yaml` (backing up any existing file first) with absolute paths
+//!    and prints the ready-to-paste MCP client JSON snippet.
 
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use obd_transport_j2534::{
     discover_windows_j2534_drivers, find_win32_python_executable, probe_mongoose_usb,
@@ -13,36 +19,106 @@ use obd_types::{
 };
 use serde_json::json;
 
-pub fn run_setup(project_root: &Path, non_interactive: bool) -> Result<()> {
-    let abs_root = fs::canonicalize(project_root)
-        .map_or_else(|_| clean_path(project_root), |p| clean_path(&p));
-    let config_path = abs_root.join("config").join("server.yaml");
-    let mut cfg = ServerConfig::default();
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
+}
+
+/// Unpack embedded profiles and example configs into `target_root`, preserving any existing files.
+pub fn extract_embedded_assets(target_root: &Path) -> Result<(usize, usize)> {
+    let mut extracted = 0usize;
+    let mut skipped = 0usize;
+
+    for &(rel_path, content) in embedded::EMBEDDED_ASSETS {
+        let dest = target_root.join(rel_path);
+        if dest.exists() {
+            skipped += 1;
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                ObdError::Internal(format!(
+                    "Failed to create directory '{}': {e}",
+                    parent.display()
+                ))
+            })?;
+        }
+        fs::write(&dest, content).map_err(|e| {
+            ObdError::Internal(format!("Failed to extract '{}': {e}", dest.display()))
+        })?;
+        extracted += 1;
+    }
+
+    Ok((extracted, skipped))
+}
+
+pub fn run_setup(config_root: &Path, storage_root: &Path, non_interactive: bool) -> Result<()> {
+    fs::create_dir_all(config_root).map_err(|e| {
+        ObdError::Internal(format!(
+            "Failed to create config root '{}': {e}",
+            config_root.display()
+        ))
+    })?;
+    fs::create_dir_all(storage_root).map_err(|e| {
+        ObdError::Internal(format!(
+            "Failed to create data root '{}': {e}",
+            storage_root.display()
+        ))
+    })?;
+
+    let abs_config_root =
+        fs::canonicalize(config_root).map_or_else(|_| clean_path(config_root), |p| clean_path(&p));
+    let abs_storage_root = fs::canonicalize(storage_root)
+        .map_or_else(|_| clean_path(storage_root), |p| clean_path(&p));
+    let config_path = abs_config_root.join("config").join("server.yaml");
 
     println!(
         "OBD2-MCP Setup Wizard (Rust CLI — {})",
         std::env::consts::OS
     );
-    println!("Config target: {}", config_path.display());
+    println!("Config & profiles dir : {}", abs_config_root.display());
+    if abs_storage_root != abs_config_root {
+        println!("Logs & recordings dir : {}", abs_storage_root.display());
+    }
 
+    // Step 1: Extract embedded default profiles & example configs (non-destructive)
+    let (extracted, existing) = extract_embedded_assets(&abs_config_root)?;
+    if extracted > 0 {
+        println!(
+            "Initialized {extracted} default profile/config file(s) ({existing} existing kept untouched)."
+        );
+    } else {
+        println!("Profiles already present ({existing} file(s) kept untouched).");
+    }
+
+    // Step 2: Interactive (or default) adapter & profile configuration
+    let mut cfg = ServerConfig::default();
     if !non_interactive {
-        configure_interactive(&mut cfg)?;
+        configure_interactive(&mut cfg, &abs_config_root)?;
     }
 
     // Store absolute paths in `config/server.yaml` so MCP clients launching from arbitrary
     // working directories (especially on Windows) always resolve profiles and storage cleanly.
-    cfg.vehicle.profile = absolutize_project_path(&cfg.vehicle.profile, &abs_root);
-    cfg.storage.logs_dir = absolutize_project_path(&cfg.storage.logs_dir, &abs_root);
-    cfg.storage.recordings_dir = absolutize_project_path(&cfg.storage.recordings_dir, &abs_root);
-    cfg.storage.backups_dir = absolutize_project_path(&cfg.storage.backups_dir, &abs_root);
+    cfg.vehicle.profile = absolutize_project_path(&cfg.vehicle.profile, &abs_config_root);
+    cfg.vehicle.context_file = absolutize_project_path(&cfg.vehicle.context_file, &abs_config_root);
+    cfg.storage.logs_dir = absolutize_project_path(&cfg.storage.logs_dir, &abs_storage_root);
+    cfg.storage.recordings_dir =
+        absolutize_project_path(&cfg.storage.recordings_dir, &abs_storage_root);
+    cfg.storage.backups_dir = absolutize_project_path(&cfg.storage.backups_dir, &abs_storage_root);
     if !cfg.transport.j2534_dll_bridge.bridge_script.is_empty() {
-        cfg.transport.j2534_dll_bridge.bridge_script =
-            absolutize_project_path(&cfg.transport.j2534_dll_bridge.bridge_script, &abs_root);
+        cfg.transport.j2534_dll_bridge.bridge_script = absolutize_project_path(
+            &cfg.transport.j2534_dll_bridge.bridge_script,
+            &abs_config_root,
+        );
     }
 
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| ObdError::Internal(format!("Failed to create config dir: {e}")))?;
+    }
+    if config_path.is_file() {
+        let backup = config_path.with_extension("yaml.bak");
+        let _ = fs::copy(&config_path, &backup);
+        println!("Backed up existing config to: {}", backup.display());
     }
     let yaml = serde_yaml_ng::to_string(&cfg)
         .map_err(|e| ObdError::Internal(format!("Failed to serialize server.yaml: {e}")))?;
@@ -76,7 +152,55 @@ pub fn run_setup(project_root: &Path, non_interactive: bool) -> Result<()> {
     Ok(())
 }
 
-fn configure_interactive(cfg: &mut ServerConfig) -> Result<()> {
+fn list_vehicle_presets(config_root: &Path) -> Vec<PathBuf> {
+    let dir = config_root.join("profiles").join("vehicles");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut presets: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("yaml"))
+        .collect();
+    presets.sort();
+    presets
+}
+
+fn prompt_vehicle_profile(cfg: &mut ServerConfig, config_root: &Path) -> Result<()> {
+    let presets = list_vehicle_presets(config_root);
+    if presets.is_empty() {
+        cfg.vehicle.profile = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
+        return Ok(());
+    }
+
+    println!("\nAvailable vehicle profile presets:");
+    let mut default_idx = 1usize;
+    for (idx, path) in presets.iter().enumerate() {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown");
+        if name == "generic_obd2" {
+            default_idx = idx + 1;
+        }
+        println!("  {}. {name}", idx + 1);
+    }
+    let default_str = default_idx.to_string();
+    let choice = prompt_with_default(
+        "Select vehicle preset number (or custom path)",
+        &default_str,
+    )?;
+    if let Ok(num) = choice.parse::<usize>()
+        && let Some(selected) = num.checked_sub(1).and_then(|i| presets.get(i))
+    {
+        cfg.vehicle.profile = selected.display().to_string();
+    } else {
+        cfg.vehicle.profile = choice;
+    }
+    Ok(())
+}
+
+fn configure_interactive(cfg: &mut ServerConfig, config_root: &Path) -> Result<()> {
     if cfg!(windows) {
         let drivers = discover_windows_j2534_drivers();
         let existing: Vec<_> = drivers.into_iter().filter(|d| d.exists_on_disk).collect();
@@ -130,9 +254,7 @@ fn configure_interactive(cfg: &mut ServerConfig) -> Result<()> {
                     }
                 }
             }
-            let profile_choice = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
-            cfg.vehicle.profile = profile_choice;
-            return Ok(());
+            return prompt_vehicle_profile(cfg, config_root);
         }
     }
 
@@ -176,9 +298,7 @@ fn configure_interactive(cfg: &mut ServerConfig) -> Result<()> {
         )?;
     }
 
-    let profile_choice = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
-    cfg.vehicle.profile = profile_choice;
-    Ok(())
+    prompt_vehicle_profile(cfg, config_root)
 }
 
 fn prompt_with_default(label: &str, default: &str) -> Result<String> {

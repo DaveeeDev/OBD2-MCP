@@ -118,6 +118,30 @@ fn cli_bench_check_short_and_mcp_stdio_roundtrip() {
     assert!(std::path::Path::new(&parsed_cfg.storage.logs_dir).is_absolute());
     assert!(std::path::Path::new(&parsed_cfg.storage.recordings_dir).is_absolute());
     assert!(std::path::Path::new(&parsed_cfg.storage.backups_dir).is_absolute());
+    // Embedded profiles & example configs were unpacked into the empty root
+    assert!(
+        tmp_root
+            .join("profiles/vehicles/generic_obd2.yaml")
+            .is_file()
+    );
+    assert!(tmp_root.join("profiles/base/obd2_generic.yaml").is_file());
+    assert!(tmp_root.join("config/server.example.yaml").is_file());
+    // Standalone bench-check using the unpacked config & profiles works without repo files!
+    let standalone_bench = Command::new(bin)
+        .args([
+            "bench-check",
+            "--config",
+            &tmp_root.join("config/server.yaml").display().to_string(),
+            "--short",
+        ])
+        .output()
+        .expect("run standalone bench-check");
+    assert!(
+        standalone_bench.status.success(),
+        "standalone bench-check failed: {}",
+        String::from_utf8_lossy(&standalone_bench.stderr)
+    );
+    assert!(String::from_utf8_lossy(&standalone_bench.stdout).contains("VEHICLE_CONNECTED"));
 
     // 4. Verify hardware backends instantiate cleanly via CLI, degrade gracefully when
     //    disconnected, and report 0/N ECU probes responded (never false-positive 1/1).

@@ -63,6 +63,7 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 - [x] Mandatory live precondition checks before execution (RPM, vehicle speed = 0, minimum `VBatt`)
 - [x] Server-side hardware watchdog timeout enforcing automatic `ReturnControlToECU` / `StopRoutine` + return to Default Session (`0x10 0x01`)
 - [x] `list_diagnostic_actions`, `prepare_diagnostic_action`, `execute_diagnostic_action`, `stop_diagnostic_action`, and `emergency_stop_all` MCP tools
+- [ ] Capture and decode a harmless `0x2F` / `0x31` diagnostic action (e.g. via P3Tool USBPcap / `candump`) and add it to the vehicle profile with `verified: true`
 - [ ] `list_diagnostic_actions` & `prepare_diagnostic_action` on hardware (live precondition checks rejecting engine-running state and unverified actions)
 - [ ] `execute_diagnostic_action` + `stop_diagnostic_action` on hardware with a verified `0x2F` / `0x31` profile entry (verifying `ReturnControlToECU` / `StopRoutine` + return to Default Session `0x10 0x01`)
 - [ ] Hardware watchdog auto-stop & `emergency_stop_all` verification on live ECU (confirming automatic cleanup on timeout and immediate abort)
@@ -78,22 +79,21 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 
 ## Phase 6 — Rust Port Roadmap (In Progress)
 
-Developed on a dedicated branch (`feat/rust-port`) while keeping the Python `main` branch stable until live-vehicle verification passes:
+Developed on `feat/rust-port` while keeping the Python `main` branch (`v1.1.1`) stable until the desktop app is ready:
 
-- [x] **Stage 1 (Offline Core):** Cargo workspace (`obd-types`, `obd-safety`, `obd-protocol`, `obd-core`), `serde` YAML profile/config parity, ported `SafetyFirewall` + negative security tests, DTC/FTB/scaling decoders, and `MockVehicleTransport`
-- [x] **Stage 2 (Server, Recorder & CLI):** `rmcp` 3.15 (`tokio` + `axum`) MCP server (`stdio` & Streamable HTTP) matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, single `obd-mcp` binary (`serve`, `bench-check`, `setup`), and end-to-end integration test suites
-- [ ] **Stage 3 (Hardware Transports & Cutover):**
-  - [x] Rich `AdapterCapabilities` capability map & thread-safe `SwappableTransport` hot-swap seam (`obd-types`, `obd-core`)
-  - [x] `obd-transport-socketcan` crate (Linux `AF_CAN` raw sockets, software ISO-TP SF/MF/FC, 29-bit CAN, ISO-TP `N_TA`/`N_SA` extended addressing, UDS NRC `0x78` pending, raw CAN)
-  - [x] `obd-transport-j2534` crate (native `.so`/`.dll` via `libloading`, MS-CAN J2534-2 pin switching 3/11, Linux USB sysfs & Windows Registry `PassThruSupport.04.04` probing, plus `win32_stdio`/`wine_stdio`/`tcp` DLL bridge compatibility)
-  - [x] Wired all hardware backends into `obd-mcp` CLI (`serve`, `bench-check`, `setup`)
-  - [ ] Live-vehicle verification on Linux (`j2534_native` + `socketcan`) and Windows (`j2534_native` 32-bit / `j2534_dll_bridge`), then cut over `main` and installers (DoIP follows in Phase 7; ELM327/STN in Lookout)
+- [x] **Stage 1 (Offline Core):** Cargo workspace (`obd-types`, `obd-safety`, `obd-protocol`, `obd-core`), YAML profile/config parity, `SafetyFirewall`, DTC/FTB/scaling decoders, and `MockVehicleTransport`
+- [x] **Stage 2 (Server, Recorder & CLI):** `rmcp` MCP server (`stdio` & HTTP), `SignalRecorder` + `ActiveTestRegistry` watchdog, single `obd-mcp` binary (`serve`, `bench-check`, `setup`), and integration tests
+- [ ] **Stage 3 (Hardware Transports & Verification):**
+  - [x] `obd-transport-socketcan` and `obd-transport-j2534` (native `.so`/`.dll` + DLL bridge compatibility) with capability map & hot-swap seam
+  - [x] Linux live-vehicle verification (`j2534_native`)
+  - [ ] Remaining live checks: Linux `socketcan` (`can0`), remaining Rust MCP tools, and Windows (`j2534_native` 32-bit)
+- [x] **Post-Stage 3 (Packaging & Hardening):** Compile-time no-panic guarantees, fail-closed Tier-1 safety & graceful shutdown, embedded default profiles, and unified `obd-mcp setup` wizard (XDG/AppData)
 
 ---
 
-## Phase 7 — Desktop UI & Extended Protocols (Planned — Post-Rust)
+## Phase 7 — Desktop UI & Extended Protocols (Planned)
 
-- [ ] **Windows Setup Wizard & Tray App (`.exe`):** Lightweight native Rust GUI (`egui`/`eframe` + `tray-icon` or `tauri`) for server start/stop, adapter & `VBatt` status, driver/profile selection, `allow_clear_dtcs` toggle, one-click MCP config copy, and a visible Emergency Stop button *(Linux remains CLI-only via `obd-mcp setup` + `install.sh`)*
+- [ ] **Desktop Tray & Config UI (Windows `.exe` + optional Linux):** Native Rust GUI with a simple default view (adapter & `VBatt` status, vehicle preset, server start/stop, Emergency Stop, MCP config copy) and an expandable expert section (HTTP mode, backend selection incl. Wine/DLL bridge, `allow_clear_dtcs`)
 - [ ] ISO 15765-2 extended addressing (`N_TA` byte) for gateway-routed ECUs (e.g. BMW F30 / F31 behind FEM / ZGW)
 - [ ] DoIP (ISO 13400 / ENET) transport backend for Ethernet-connected vehicles
 - [ ] Raw-CAN OEM protocol support (e.g. Volvo P2 29-bit D2 protocol) gated behind dedicated read-only `SafetyFirewall` rules
