@@ -11,9 +11,9 @@ use std::sync::{Arc, RwLock};
 use obd_protocol::{EcuAddress, Obd2Client, UdsClient};
 use obd_safety::{ConfirmationGate, SafetyFirewall, active_test_envelope, read_only_envelope};
 use obd_types::{
-    ConnectionState, DiagnosticActionService, EcuDefinition, EngineStateRequirement, ObdError,
-    Result, ScalingSpec, ServerConfig, SignalDefinition, TransportAdapter, TransportBackendName,
-    VehicleProfile,
+    AdapterCapabilities, ConnectionState, DiagnosticActionService, EcuDefinition,
+    EngineStateRequirement, ObdError, Result, ScalingSpec, ServerConfig, SignalDefinition,
+    SwappableTransport, TransportAdapter, TransportBackendName, VehicleProfile,
 };
 use serde_json::{Map, Value, json};
 
@@ -32,7 +32,7 @@ pub struct DiagnosticService {
     config: ServerConfig,
     project_root: PathBuf,
     profile: RwLock<VehicleProfile>,
-    transport: Arc<dyn TransportAdapter>,
+    transport: Arc<SwappableTransport>,
     obd2: Obd2Client,
     uds: UdsClient,
     confirmation: ConfirmationGate,
@@ -50,9 +50,11 @@ impl DiagnosticService {
         profile: VehicleProfile,
         transport: Arc<dyn TransportAdapter>,
     ) -> Self {
+        let swappable = Arc::new(SwappableTransport::new(transport));
+        let shared_transport: Arc<dyn TransportAdapter> = swappable.clone();
         let firewall = SafetyFirewall::new(config.safety.allow_clear_dtcs);
-        let obd2 = Obd2Client::new(Arc::clone(&transport), firewall.clone());
-        let uds = UdsClient::new(Arc::clone(&transport), firewall);
+        let obd2 = Obd2Client::new(Arc::clone(&shared_transport), firewall.clone());
+        let uds = UdsClient::new(shared_transport, firewall);
 
         let logs_dir = resolve_storage_dir(&project_root, &config.storage.logs_dir);
         let recordings_dir = resolve_storage_dir(&project_root, &config.storage.recordings_dir);
@@ -68,7 +70,7 @@ impl DiagnosticService {
             config,
             project_root,
             profile: RwLock::new(profile),
-            transport,
+            transport: swappable,
             obd2,
             uds,
             confirmation,
@@ -97,6 +99,33 @@ impl DiagnosticService {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// Snapshot the active adapter's capabilities without re-probing the vehicle.
+    pub fn capabilities(&self) -> AdapterCapabilities {
+        self.transport.capabilities()
+    }
+
+    /// Safely hot-swap the active transport adapter at runtime.
+    ///
+    /// Stops any active diagnostic tests first, closes the previous adapter, swaps in the new
+    /// transport atomically, opens it (best-effort; disconnected hardware stays degraded), and
+    /// returns the updated connection status snapshot.
+    pub fn swap_transport(&self, next: Arc<dyn TransportAdapter>) -> Result<Value> {
+        let _ = self.active_tests.emergency_stop_all();
+        let next_backend = next.backend_name();
+        let previous = self.transport.swap(next);
+        previous.close();
+        let open_err = self.transport.open().err();
+        self.audit.log(
+            "swap_transport",
+            json!({
+                "previous_backend": previous.backend_name(),
+                "new_backend": next_backend,
+                "open_error": open_err.as_ref().map(ToString::to_string),
+            }),
+        );
+        Ok(self.get_connection_status())
     }
 
     /// Gracefully stop any active diagnostic sessions and close the transport.
@@ -662,6 +691,17 @@ impl DiagnosticService {
         let ecu = profile.get_ecu(ecu_id)?;
         let action = profile.get_diagnostic_action(&ecu.id, action_id)?;
 
+        let caps = self.transport.capabilities();
+        if !caps.supports_active_tests {
+            return Err(ObdError::SafetyBlocked {
+                message: format!(
+                    "Active diagnostic tests are not supported by the current adapter backend '{}'.",
+                    self.transport.backend_name()
+                ),
+                reason: "adapter_lacks_active_test_support".into(),
+            });
+        }
+
         if !action.verified {
             return Err(ObdError::SafetyBlocked {
                 message: format!(
@@ -703,7 +743,7 @@ impl DiagnosticService {
             json!({
                 "ecu_id": ecu.id,
                 "action_id": action.id,
-                "preconditions_ok": precond["ok"],
+                "preconditions_ok": precond.get("ok").cloned().unwrap_or(Value::Null),
             }),
         );
 
@@ -739,6 +779,17 @@ impl DiagnosticService {
         let ecu = profile.get_ecu(ecu_id)?;
         let action = profile.get_diagnostic_action(&ecu.id, action_id)?;
 
+        let caps = self.transport.capabilities();
+        if !caps.supports_active_tests {
+            return Err(ObdError::SafetyBlocked {
+                message: format!(
+                    "Active diagnostic tests are not supported by the current adapter backend '{}'.",
+                    self.transport.backend_name()
+                ),
+                reason: "adapter_lacks_active_test_support".into(),
+            });
+        }
+
         if !action.verified {
             return Err(ObdError::SafetyBlocked {
                 message: format!(
@@ -748,19 +799,20 @@ impl DiagnosticService {
                 reason: "unverified_diagnostic_action".into(),
             });
         }
-        if self.active_tests.has_active_session_for_ecu(&ecu.id) {
-            return Err(ObdError::Conflict(format!(
-                "ECU '{}' already has an active diagnostic session.",
-                ecu.id
-            )));
-        }
+
+        // Atomically reserve this ECU slot before preconditions, token consume, or bus frames.
+        let _ecu_guard = self.active_tests.reserve_ecu(&ecu.id)?;
 
         // Re-check live vehicle preconditions right before actuating
         let precond = self.check_live_preconditions(&profile, &action.preconditions);
-        if precond["ok"] != Value::Bool(true) {
+        if precond.get("ok") != Some(&Value::Bool(true)) {
+            let failures = precond
+                .get("failures")
+                .cloned()
+                .unwrap_or_else(|| json!([]));
             return Err(ObdError::PreconditionFailed(format!(
-                "Live safety preconditions failed for '{}.{}': {}",
-                ecu.id, action.id, precond["failures"]
+                "Live safety preconditions failed for '{}.{}': {failures}",
+                ecu.id, action.id
             )));
         }
 
@@ -771,7 +823,10 @@ impl DiagnosticService {
             &scope,
         )?;
 
-        let params_hex = details["params_hex"].as_str().unwrap_or("");
+        let params_hex = details
+            .get("params_hex")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let params_bytes = hex::decode(params_hex)
             .map_err(|e| ObdError::InvalidArgument(format!("Invalid params_hex: {e}")))?;
 
@@ -784,24 +839,54 @@ impl DiagnosticService {
             DiagnosticActionService::IoControl0x2f => {
                 // 0x2F ShortTermAdjustment (0x03)
                 self.uds
-                    .io_control(&addr, action.identifier, 0x03, &params_bytes, true)?
+                    .io_control(&addr, action.identifier, 0x03, &params_bytes, true)
             }
             DiagnosticActionService::Routine0x31 => {
                 // 0x31 StartRoutine (0x01)
                 self.uds
-                    .routine_control(&addr, 0x01, action.identifier, &params_bytes, true)?
+                    .routine_control(&addr, 0x01, action.identifier, &params_bytes, true)
+            }
+        };
+        let raw_response = match raw_response {
+            Ok(resp) => resp,
+            Err(err) => {
+                if action.requires_extended_session {
+                    let _ = self.uds.diagnostic_session_control(&addr, 0x01);
+                }
+                return Err(err);
             }
         };
 
-        let session = self.active_tests.register_session(
-            addr,
+        let session = match self.active_tests.register_session(
+            addr.clone(),
             action.id.clone(),
             action.name.clone(),
             action.service,
             action.identifier,
             action.requires_extended_session,
             action.max_duration_sec,
-        )?;
+        ) {
+            Ok(s) => s,
+            Err(err) => {
+                // Roll back actuator / routine and return ECU to Default Session on registration failure
+                match action.service {
+                    DiagnosticActionService::IoControl0x2f => {
+                        let _ = self
+                            .uds
+                            .io_control(&addr, action.identifier, 0x00, &[], false);
+                    }
+                    DiagnosticActionService::Routine0x31 => {
+                        let _ =
+                            self.uds
+                                .routine_control(&addr, 0x02, action.identifier, &[], false);
+                    }
+                }
+                if action.requires_extended_session {
+                    let _ = self.uds.diagnostic_session_control(&addr, 0x01);
+                }
+                return Err(err);
+            }
+        };
 
         self.audit.log(
             "execute_diagnostic_action",
@@ -868,50 +953,96 @@ impl DiagnosticService {
         let mut failures = Vec::new();
         let mut readings = Map::new();
 
-        // 1. Battery voltage check
-        let vbatt = self.transport.read_vbatt();
-        readings.insert("vbatt_v".into(), json!(vbatt));
-        if let Some(v) = vbatt
-            && v < spec.min_vbatt_v
+        // 1. Battery voltage check (fail-closed; falls back to OBD II PID 0x42 if adapter lacks VBatt)
+        let mut vbatt = self.transport.read_vbatt();
+        if vbatt.is_none()
+            && let Some(ecm) = profile.ecus.get("ecm")
+            && ecm.supports_obd2
+            && let Ok(v_resp) = self.obd2.read_pid(&EcuAddress::from(ecm), 0x42, 600)
+            && let [hi, lo, ..] = v_resp.data.as_slice()
         {
-            failures.push(format!(
-                "Battery voltage {v:.2} V is below required minimum {:.2} V.",
-                spec.min_vbatt_v
-            ));
+            vbatt = Some(f64::from(u16::from_be_bytes([*hi, *lo])) / 1000.0);
+        }
+        readings.insert("vbatt_v".into(), json!(vbatt));
+        if spec.min_vbatt_v > 0.0 {
+            match vbatt {
+                Some(v) if v.is_finite() => {
+                    if v < spec.min_vbatt_v {
+                        failures.push(format!(
+                            "Battery voltage {v:.2} V is below required minimum {:.2} V.",
+                            spec.min_vbatt_v
+                        ));
+                    }
+                }
+                _ => failures.push(format!(
+                    "Unable to verify battery voltage (required minimum {:.2} V).",
+                    spec.min_vbatt_v
+                )),
+            }
         }
 
-        // 2. Live speed & RPM from ECM via OBD II Mode 0x01 (PID 0x0D & 0x0C)
+        // 2. Live speed & RPM from ECM via OBD II Mode 0x01 (fail-closed)
         if let Some(ecm) = profile.ecus.get("ecm")
             && ecm.supports_obd2
         {
             let addr = EcuAddress::from(ecm);
-            if let Ok(speed_resp) = self.obd2.read_pid(&addr, 0x0D, 600)
-                && let Some(&kmh_u8) = speed_resp.data.first()
-            {
-                let kmh = f64::from(kmh_u8);
-                readings.insert("vehicle_speed_kmh".into(), json!(kmh));
-                if kmh > spec.max_vehicle_speed_kmh {
-                    failures.push(format!(
-                        "Vehicle speed {kmh:.1} km/h exceeds max allowed {:.1} km/h (vehicle must be stationary).",
-                        spec.max_vehicle_speed_kmh
-                    ));
+            match self.obd2.read_pid(&addr, 0x0D, 600) {
+                Ok(speed_resp) => {
+                    if let Some(&kmh_u8) = speed_resp.data.first() {
+                        let kmh = f64::from(kmh_u8);
+                        readings.insert("vehicle_speed_kmh".into(), json!(kmh));
+                        if kmh > spec.max_vehicle_speed_kmh {
+                            failures.push(format!(
+                                "Vehicle speed {kmh:.1} km/h exceeds max allowed {:.1} km/h (vehicle must be stationary).",
+                                spec.max_vehicle_speed_kmh
+                            ));
+                        }
+                    } else {
+                        failures.push(
+                            "Unable to verify vehicle speed (empty PID 0x0D response).".into(),
+                        );
+                    }
+                }
+                Err(err) => failures.push(format!(
+                    "Unable to verify vehicle speed (PID 0x0D failed: {err})."
+                )),
+            }
+
+            if spec.engine_state != EngineStateRequirement::Any {
+                match self.obd2.read_pid(&addr, 0x0C, 600) {
+                    Ok(rpm_resp) => {
+                        if let [hi, lo, ..] = rpm_resp.data.as_slice() {
+                            let rpm = f64::from(u16::from_be_bytes([*hi, *lo])) / 4.0;
+                            readings.insert("engine_rpm".into(), json!(rpm));
+                            match spec.engine_state {
+                                EngineStateRequirement::Off if rpm > 50.0 => {
+                                    failures.push(format!(
+                                        "Engine must be OFF (ignition ON), but measured {rpm:.0} RPM."
+                                    ));
+                                }
+                                EngineStateRequirement::Running if rpm < 300.0 => {
+                                    failures.push(format!(
+                                        "Engine must be RUNNING, but measured {rpm:.0} RPM."
+                                    ));
+                                }
+                                _ => {}
+                            }
+                        } else {
+                            failures.push(
+                                "Unable to verify engine RPM (short PID 0x0C response).".into(),
+                            );
+                        }
+                    }
+                    Err(err) => failures.push(format!(
+                        "Unable to verify engine RPM (PID 0x0C failed: {err})."
+                    )),
                 }
             }
-            if let Ok(rpm_resp) = self.obd2.read_pid(&addr, 0x0C, 600)
-                && rpm_resp.data.len() >= 2
-            {
-                let rpm = f64::from(u16::from_be_bytes([rpm_resp.data[0], rpm_resp.data[1]])) / 4.0;
-                readings.insert("engine_rpm".into(), json!(rpm));
-                match spec.engine_state {
-                    EngineStateRequirement::Off if rpm > 50.0 => failures.push(format!(
-                        "Engine must be OFF (ignition ON), but measured {rpm:.0} RPM."
-                    )),
-                    EngineStateRequirement::Running if rpm < 300.0 => failures.push(format!(
-                        "Engine must be RUNNING, but measured {rpm:.0} RPM."
-                    )),
-                    _ => {}
-                }
-            }
+        } else {
+            failures.push(
+                "Unable to verify live vehicle speed/RPM: no OBD II-capable 'ecm' defined in active profile."
+                    .into(),
+            );
         }
 
         json!({
@@ -922,6 +1053,12 @@ impl DiagnosticService {
             "readings": readings,
             "failures": failures,
         })
+    }
+}
+
+impl Drop for DiagnosticService {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 
@@ -965,11 +1102,16 @@ fn resolve_storage_dir(project_root: &Path, configured: &str) -> PathBuf {
     }
 }
 
-/// Build a ready-to-use `DiagnosticService` from `ServerConfig` and `project_root`.
+/// Build a `DiagnosticService` using an externally constructed `TransportAdapter`.
 ///
-/// Stage 1 & 2 support `mock` directly; hardware backends (`j2534_native`, `socketcan`,
-/// `j2534_dll_bridge`) are added in Phase 6 Stage 3 (`obd-transport-*` crates).
-pub fn build_runtime(config: ServerConfig, project_root: &Path) -> Result<Arc<DiagnosticService>> {
+/// Used by `obd-cli` (and future desktop/mobile frontends) to inject hardware backends
+/// (`obd-transport-j2534`, `obd-transport-socketcan`, future `obd-transport-elm327`)
+/// while keeping `obd-core` completely free of FFI or OS-specific dependencies.
+pub fn build_runtime_with_transport(
+    config: ServerConfig,
+    project_root: &Path,
+    transport: Arc<dyn TransportAdapter>,
+) -> Result<Arc<DiagnosticService>> {
     let profile_path = Path::new(&config.vehicle.profile);
     let abs_profile = if profile_path.is_absolute() {
         profile_path.to_path_buf()
@@ -977,22 +1119,6 @@ pub fn build_runtime(config: ServerConfig, project_root: &Path) -> Result<Arc<Di
         project_root.join(profile_path)
     };
     let profile = load_vehicle_profile(&abs_profile)?;
-
-    let transport: Arc<dyn TransportAdapter> = match config.transport.backend {
-        TransportBackendName::Mock => {
-            let mock = MockVehicleTransport::new(
-                config.transport.mock.scenario,
-                config.transport.mock.vbatt_v,
-            );
-            mock.open()?;
-            Arc::new(mock)
-        }
-        other => {
-            return Err(ObdError::Configuration(format!(
-                "Backend '{other:?}' is scheduled for Phase 6 Stage 3 (`obd-transport-*` crates). Use `transport.backend: mock` (or `--backend mock`) in Stage 2."
-            )));
-        }
-    };
 
     Ok(Arc::new(DiagnosticService::new(
         config,
@@ -1002,7 +1128,28 @@ pub fn build_runtime(config: ServerConfig, project_root: &Path) -> Result<Arc<Di
     )))
 }
 
+/// Build a ready-to-use offline `DiagnosticService` for `TransportBackendName::Mock`.
+///
+/// For hardware backends (`j2534_native`, `socketcan`, `j2534_dll_bridge`), construct the
+/// transport via `obd-transport-*` and pass it to `build_runtime_with_transport`.
+pub fn build_runtime(config: ServerConfig, project_root: &Path) -> Result<Arc<DiagnosticService>> {
+    match config.transport.backend {
+        TransportBackendName::Mock => {
+            let mock = MockVehicleTransport::new(
+                config.transport.mock.scenario,
+                config.transport.mock.vbatt_v,
+            );
+            mock.open()?;
+            build_runtime_with_transport(config, project_root, Arc::new(mock))
+        }
+        other => Err(ObdError::Configuration(format!(
+            "Backend '{other:?}' must be constructed via a hardware transport crate and passed to `build_runtime_with_transport`."
+        ))),
+    }
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use obd_types::{

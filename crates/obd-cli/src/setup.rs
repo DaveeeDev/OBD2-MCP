@@ -4,8 +4,12 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
+use obd_transport_j2534::{
+    discover_windows_j2534_drivers, find_win32_python_executable, probe_mongoose_usb,
+};
 use obd_types::{
-    ObdError, Result, ServerConfig, TransportBackendName, absolutize_project_path, clean_path,
+    DllBridgeMode, ObdError, Result, ServerConfig, TransportBackendName, absolutize_project_path,
+    clean_path,
 };
 use serde_json::json;
 
@@ -15,23 +19,14 @@ pub fn run_setup(project_root: &Path, non_interactive: bool) -> Result<()> {
     let config_path = abs_root.join("config").join("server.yaml");
     let mut cfg = ServerConfig::default();
 
-    println!("OBD2-MCP Setup Wizard (Rust CLI)");
+    println!(
+        "OBD2-MCP Setup Wizard (Rust CLI — {})",
+        std::env::consts::OS
+    );
     println!("Config target: {}", config_path.display());
 
     if !non_interactive {
-        let backend_choice = prompt_with_default(
-            "Select transport backend [mock / j2534_native / socketcan / j2534_dll_bridge]",
-            "mock",
-        )?;
-        cfg.transport.backend = match backend_choice.to_ascii_lowercase().as_str() {
-            "j2534_native" => TransportBackendName::J2534Native,
-            "socketcan" => TransportBackendName::Socketcan,
-            "j2534_dll_bridge" => TransportBackendName::J2534DllBridge,
-            _ => TransportBackendName::Mock,
-        };
-
-        let profile_choice = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
-        cfg.vehicle.profile = profile_choice;
+        configure_interactive(&mut cfg)?;
     }
 
     // Store absolute paths in `config/server.yaml` so MCP clients launching from arbitrary
@@ -81,15 +76,125 @@ pub fn run_setup(project_root: &Path, non_interactive: bool) -> Result<()> {
     Ok(())
 }
 
+fn configure_interactive(cfg: &mut ServerConfig) -> Result<()> {
+    if cfg!(windows) {
+        let drivers = discover_windows_j2534_drivers();
+        let existing: Vec<_> = drivers.into_iter().filter(|d| d.exists_on_disk).collect();
+        if !existing.is_empty() {
+            println!("\nDetected Windows J2534 PassThru drivers:");
+            for (idx, drv) in existing.iter().enumerate() {
+                println!(
+                    "  {}. {} ({}, {}) -> {}",
+                    idx + 1,
+                    drv.name,
+                    drv.vendor,
+                    drv.arch,
+                    drv.function_library
+                );
+            }
+            let choice = prompt_with_default("Select driver number (or 'mock')", "1")?;
+            if choice.eq_ignore_ascii_case("mock") {
+                cfg.transport.backend = TransportBackendName::Mock;
+            } else {
+                let selected_idx = choice
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_sub(1))
+                    .filter(|&i| i < existing.len())
+                    .unwrap_or(0);
+                if let Some(drv) = existing.get(selected_idx) {
+                    let host_is_32bit = cfg!(target_pointer_width = "32");
+                    let arch_matches = (host_is_32bit && drv.arch == "32bit")
+                        || (!host_is_32bit && drv.arch == "64bit");
+                    if arch_matches {
+                        cfg.transport.backend = TransportBackendName::J2534Native;
+                        cfg.transport
+                            .j2534_native
+                            .library_path
+                            .clone_from(&drv.function_library);
+                    } else {
+                        cfg.transport.backend = TransportBackendName::J2534DllBridge;
+                        cfg.transport.j2534_dll_bridge.mode = DllBridgeMode::Win32Stdio;
+                        cfg.transport
+                            .j2534_dll_bridge
+                            .dll_path
+                            .clone_from(&drv.function_library);
+                        if let Some(py32) = find_win32_python_executable(None) {
+                            cfg.transport.j2534_dll_bridge.win32_python = py32;
+                        }
+                        let py_choice = prompt_with_default(
+                            "32-bit Windows Python executable",
+                            &cfg.transport.j2534_dll_bridge.win32_python,
+                        )?;
+                        cfg.transport.j2534_dll_bridge.win32_python = py_choice;
+                    }
+                }
+            }
+            let profile_choice = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
+            cfg.vehicle.profile = profile_choice;
+            return Ok(());
+        }
+    }
+
+    let usb = probe_mongoose_usb(cfg.transport.j2534_native.serial_device.as_deref());
+    let default_backend = if Path::new(&cfg.transport.j2534_native.library_path).is_file() {
+        "j2534_native"
+    } else if usb.detected {
+        "socketcan"
+    } else {
+        "mock"
+    };
+    if let Some(desc) = &usb.description {
+        println!("Detected USB adapter: {desc}");
+    }
+
+    let backend_choice = prompt_with_default(
+        "Select transport backend [mock / j2534_native / socketcan / j2534_dll_bridge]",
+        default_backend,
+    )?;
+    cfg.transport.backend = match backend_choice.to_ascii_lowercase().as_str() {
+        "j2534_native" | "j2534-native" => TransportBackendName::J2534Native,
+        "socketcan" => TransportBackendName::Socketcan,
+        "j2534_dll_bridge" | "j2534-dll-bridge" => TransportBackendName::J2534DllBridge,
+        "mock" => TransportBackendName::Mock,
+        other => {
+            return Err(ObdError::InvalidArgument(format!(
+                "Unknown transport backend '{other}'. Expected mock, j2534_native, socketcan, or j2534_dll_bridge."
+            )));
+        }
+    };
+
+    if cfg.transport.backend == TransportBackendName::Socketcan {
+        cfg.transport.socketcan.hs_can_interface = prompt_with_default(
+            "SocketCAN HS-CAN interface",
+            &cfg.transport.socketcan.hs_can_interface,
+        )?;
+    } else if cfg.transport.backend == TransportBackendName::J2534Native {
+        cfg.transport.j2534_native.library_path = prompt_with_default(
+            "Native J2534 driver path",
+            &cfg.transport.j2534_native.library_path,
+        )?;
+    }
+
+    let profile_choice = prompt_with_default("Vehicle profile path", &cfg.vehicle.profile)?;
+    cfg.vehicle.profile = profile_choice;
+    Ok(())
+}
+
 fn prompt_with_default(label: &str, default: &str) -> Result<String> {
     print!("{label} (Enter for {default}): ");
     io::stdout()
         .flush()
         .map_err(|e| ObdError::Internal(format!("stdout flush failed: {e}")))?;
     let mut input = String::new();
-    io::stdin()
+    let bytes_read = io::stdin()
         .read_line(&mut input)
         .map_err(|e| ObdError::Internal(format!("stdin read failed: {e}")))?;
+    if bytes_read == 0 {
+        return Err(ObdError::InvalidArgument(
+            "Interactive setup aborted on EOF (use `--non-interactive` to accept defaults).".into(),
+        ));
+    }
     let trimmed = input.trim();
     if trimmed.is_empty() {
         Ok(default.to_string())

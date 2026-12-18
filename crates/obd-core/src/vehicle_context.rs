@@ -1,8 +1,9 @@
-//! Persistent, lean local vehicle context (`config/vehicle_context.yaml`).
+//! Persistent, lean local vehicle context (`logs/vehicle_context.yaml`).
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use chrono::Utc;
 use obd_types::{ObdError, Result};
@@ -66,11 +67,15 @@ impl VehicleContext {
 
 pub struct VehicleContextStore {
     path: PathBuf,
+    lock: Mutex<()>,
 }
 
 impl VehicleContextStore {
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            lock: Mutex::new(()),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -78,6 +83,14 @@ impl VehicleContextStore {
     }
 
     pub fn load(&self) -> VehicleContext {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.load_unlocked()
+    }
+
+    fn load_unlocked(&self) -> VehicleContext {
         if !self.path.is_file() {
             return VehicleContext::default();
         }
@@ -87,19 +100,41 @@ impl VehicleContextStore {
         serde_yaml_ng::from_str(&text).unwrap_or_default()
     }
 
-    pub fn save(&self, ctx: &mut VehicleContext) -> Result<()> {
+    fn save_unlocked(&self, ctx: &mut VehicleContext) -> Result<()> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
         }
         ctx.updated_at = Some(Utc::now().to_rfc3339());
         let yaml = serde_yaml_ng::to_string(ctx)
             .map_err(|e| ObdError::Configuration(format!("Failed to serialize context: {e}")))?;
-        fs::write(&self.path, yaml)?;
+        let tmp_name = format!(
+            "{}.{}.tmp",
+            self.path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("vehicle_context.yaml"),
+            uuid::Uuid::new_v4().simple()
+        );
+        let tmp_path = self.path.with_file_name(tmp_name);
+        fs::write(&tmp_path, yaml)?;
+        fs::rename(&tmp_path, &self.path)?;
         Ok(())
     }
 
+    pub fn save(&self, ctx: &mut VehicleContext) -> Result<()> {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.save_unlocked(ctx)
+    }
+
     pub fn merge_update(&self, patch: VehicleContext) -> Result<VehicleContext> {
-        let mut ctx = self.load();
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut ctx = self.load_unlocked();
         if patch.make.is_some() {
             ctx.make = patch.make;
         }
@@ -130,7 +165,7 @@ impl VehicleContextStore {
         for (k, v) in patch.signal_notes {
             ctx.signal_notes.insert(k, v);
         }
-        self.save(&mut ctx)?;
+        self.save_unlocked(&mut ctx)?;
         Ok(ctx)
     }
 }

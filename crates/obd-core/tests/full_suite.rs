@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 //! Single-file end-to-end integration suite for the Rust diagnostic core (`obd-core`).
 //!
 //! Exercises every offline layer in one place (similar to the driver's single-file test runner):
@@ -503,12 +505,29 @@ fn suite_05_clear_dtcs_and_tier1_active_tests_with_watchdog() {
     thread::sleep(Duration::from_millis(1300));
     assert_eq!(svc.get_active_diagnostic_sessions()["active_count"], 0);
 
-    // Also verify NoVehicle scenario surfaces clean state
-    let no_veh = MockVehicleTransport::new(MockScenarioName::NoVehicle, 0.0);
+    // Also verify NoVehicle scenario surfaces clean state AND runtime adapter hot-swap works!
+    let no_veh = Arc::new(MockVehicleTransport::new(MockScenarioName::NoVehicle, 0.0));
     assert_eq!(
         no_veh.get_status().state,
         obd_types::ConnectionState::AdapterReadyNoVehicle
     );
+
+    let swapped = svc.swap_transport(no_veh).expect("hot-swap to NoVehicle");
+    assert_eq!(swapped["state"], "ADAPTER_READY_NO_VEHICLE");
+    assert_eq!(swapped["vehicle_responding"], false);
+
+    let back_to_car = Arc::new(MockVehicleTransport::new(
+        MockScenarioName::NormalIdle,
+        12.8,
+    ));
+    let swapped_back = svc
+        .swap_transport(back_to_car)
+        .expect("hot-swap back to NormalIdle");
+    assert_eq!(swapped_back["state"], "VEHICLE_CONNECTED");
+    assert_eq!(swapped_back["vehicle_responding"], true);
+    let caps = svc.capabilities();
+    assert!(caps.supports_hs_can && caps.supports_ms_can && caps.supports_29bit_can);
+    assert!(caps.supports_active_tests && caps.max_payload_bytes >= 4095);
 
     svc.shutdown();
     let _ = fs::remove_dir_all(&tmp);

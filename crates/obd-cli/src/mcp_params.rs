@@ -156,21 +156,30 @@ pub struct ScalingInput {
 }
 
 impl ScalingInput {
-    pub fn into_spec(self) -> ScalingSpec {
-        let kind = match self.kind.to_ascii_lowercase().as_str() {
+    pub fn into_spec(self) -> obd_types::Result<ScalingSpec> {
+        let kind = match self.kind.trim().to_ascii_lowercase().as_str() {
+            "" | "linear" => ScalingKind::Linear,
             "signed_linear" => ScalingKind::SignedLinear,
             "bitmask" => ScalingKind::Bitmask,
             "enum" => ScalingKind::Enum,
             "ascii" => ScalingKind::Ascii,
             "raw_hex" => ScalingKind::RawHex,
-            _ => ScalingKind::Linear,
+            other => {
+                return Err(obd_types::ObdError::InvalidArgument(format!(
+                    "Unknown scaling.kind '{other}'. Expected linear, signed_linear, bitmask, enum, ascii, or raw_hex."
+                )));
+            }
         };
-        let endian = if self.endian.eq_ignore_ascii_case("little") {
-            Endianness::Little
-        } else {
-            Endianness::Big
+        let endian = match self.endian.trim().to_ascii_lowercase().as_str() {
+            "" | "big" => Endianness::Big,
+            "little" => Endianness::Little,
+            other => {
+                return Err(obd_types::ObdError::InvalidArgument(format!(
+                    "Unknown scaling.endian '{other}'. Expected 'big' or 'little'."
+                )));
+            }
         };
-        ScalingSpec {
+        let spec = ScalingSpec {
             kind,
             byte_offset: self.byte_offset,
             byte_length: self.byte_length,
@@ -181,7 +190,9 @@ impl ScalingInput {
             bit_shift: self.bit_shift,
             enum_values: self.enum_values,
             decimals: self.decimals,
-        }
+        };
+        spec.validate()?;
+        Ok(spec)
     }
 }
 
@@ -225,6 +236,8 @@ pub struct DiscoveredEcuInput {
     pub rx_id: u32,
     #[serde(default)]
     pub extended_addressing: bool,
+    pub isotp_target_address: Option<u8>,
+    pub isotp_source_address: Option<u8>,
     #[serde(default)]
     pub supports_obd2: bool,
     #[serde(default = "default_true")]
@@ -245,8 +258,8 @@ impl From<DiscoveredEcuInput> for EcuDefinition {
             tx_id: v.tx_id,
             rx_id: v.rx_id,
             extended_addressing: v.extended_addressing,
-            isotp_target_address: None,
-            isotp_source_address: None,
+            isotp_target_address: v.isotp_target_address,
+            isotp_source_address: v.isotp_source_address,
             supports_obd2: v.supports_obd2,
             supports_uds: v.supports_uds,
             supports_multi_did: false,
@@ -298,7 +311,7 @@ pub struct AddSignalInput {
 }
 
 impl AddSignalInput {
-    pub fn into_signal_def(self) -> SignalDefinition {
+    pub fn into_signal_def(self) -> obd_types::Result<SignalDefinition> {
         let protocol = if self.did.is_some() {
             Some(SignalProtocol::Uds)
         } else if self.pid.is_some() {
@@ -306,7 +319,11 @@ impl AddSignalInput {
         } else {
             None
         };
-        SignalDefinition {
+        let scaling = match self.scaling {
+            Some(s) => s.into_spec()?,
+            None => ScalingSpec::default(),
+        };
+        Ok(SignalDefinition {
             id: self.id,
             name: self.name,
             description: self.description,
@@ -315,12 +332,10 @@ impl AddSignalInput {
             did: self.did,
             unit: self.unit,
             category: self.category,
-            scaling: self
-                .scaling
-                .map_or_else(ScalingSpec::default, ScalingInput::into_spec),
+            scaling,
             verified: self.verified,
             source: self.source,
-        }
+        })
     }
 }
 

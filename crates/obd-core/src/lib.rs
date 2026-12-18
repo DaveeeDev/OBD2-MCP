@@ -23,5 +23,5 @@ pub use recorder::{
     HARD_MAX_REQ_PER_SEC_MS_CAN, HARD_MAX_SIGNALS, MAX_QUERY_POINTS, SamplingPlan, SignalRecorder,
     TokenBucket, compute_sampling_plan,
 };
-pub use service::{DiagnosticService, build_runtime};
+pub use service::{DiagnosticService, build_runtime, build_runtime_with_transport};
 pub use vehicle_context::{VehicleContext, VehicleContextStore};

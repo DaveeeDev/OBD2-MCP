@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 //! End-to-end binary & MCP stdio JSON-RPC integration tests for `obd-mcp`.
 
 use std::io::Write;
@@ -116,5 +118,37 @@ fn cli_bench_check_short_and_mcp_stdio_roundtrip() {
     assert!(std::path::Path::new(&parsed_cfg.storage.logs_dir).is_absolute());
     assert!(std::path::Path::new(&parsed_cfg.storage.recordings_dir).is_absolute());
     assert!(std::path::Path::new(&parsed_cfg.storage.backups_dir).is_absolute());
+
+    // 4. Verify hardware backends instantiate cleanly via CLI, degrade gracefully when
+    //    disconnected, and report 0/N ECU probes responded (never false-positive 1/1).
+    for backend in ["socketcan", "j2534-native", "j2534-dll-bridge"] {
+        let hw_bench = Command::new(bin)
+            .args([
+                "bench-check",
+                "--backend",
+                backend,
+                "--short",
+                "--probe-ecus",
+            ])
+            .output()
+            .expect("run obd-mcp bench-check hardware backend");
+        assert!(
+            hw_bench.status.success(),
+            "bench-check --backend {backend} crashed: {}",
+            String::from_utf8_lossy(&hw_bench.stderr)
+        );
+        let out = String::from_utf8_lossy(&hw_bench.stdout);
+        assert!(
+            out.contains("OBD2-MCP Bench Check"),
+            "unexpected output for {backend}: {out}"
+        );
+        if out.contains("ADAPTER_DISCONNECTED") {
+            assert!(
+                out.contains("ECU Probes : 0/"),
+                "disconnected {backend} must report 0 responded ECU probes, got:\n{out}"
+            );
+        }
+    }
+
     let _ = std::fs::remove_dir_all(&tmp_root);
 }

@@ -1,88 +1,81 @@
 # OBD2-MCP
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that lets your AI assistant safely read fault codes, freeze frames, readiness monitors, and live sensor data from your car over OBD II and UDS.
+A native Rust [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server (`obd-mcp` v2.0.0) that lets your AI assistant safely read fault codes, freeze frames, readiness monitors, and live sensor data from your car over OBD II and UDS.
 
 - **Read-only by default:** Coding, writing, flashing, and security unlocks are permanently blocked.
+- **No-panic production build:** Strictly enforced at compile time (`unwrap`/`expect`/`panic`/unchecked indexing denied across all crates; `unsafe` isolated solely to FFI/socket transport boundaries).
 - **Safe live recording:** Multi-signal logging is rate-limited and auto-throttled so it cannot flood your car's CAN bus.
-- **Controlled diagnostic tests:** Whitelisted (`verified: true`) ECU actuator and routine tests (`0x2F` / `0x31`) require live precondition checks (stationary, battery voltage, engine state), explicit confirmation, and a server-side watchdog auto-stop.
-- **Optional fault clearing:** Disabled by default. Can be enabled in your local config with mandatory confirmation and automatic fault backup.
+- **Controlled diagnostic tests:** Whitelisted (`verified: true`) ECU actuator and routine tests (`0x2F` / `0x31`) require fail-closed live precondition checks (stationary, battery voltage, engine state), explicit confirmation, atomic ECU slot locking, and a server-side watchdog auto-stop.
+- **Optional fault clearing:** Disabled by default. Can be enabled in your local `config/server.yaml` with mandatory confirmation and automatic pre-clear fault backup.
 
 ## Requirements
 
-- **Linux** or **Windows** (Quick Setup handles `uv` and Python automatically; manual `.venv` setup requires Python 3.11+)
+- **Rust toolchain** (1.88+, edition 2024) — to build from source (`cargo build --release`)
+- **Linux** or **Windows**
 - A supported OBD II adapter and driver:
-  - **J2534 PassThru** (tested on Linux with MongoosePro JLR `18e1:0104` via native `.so`; on Windows with any installed 32-bit J2534 PassThru driver)
-  - **SocketCAN** (`can0` on Linux)
+  - **J2534 PassThru** (Linux: native `.so`; Windows: official J2534 `.dll` matching your binary architecture — build 32-bit `i686-pc-windows-msvc` for 32-bit DLLs)
+  - **SocketCAN** (`can0` / `vcan0` on Linux)
 
-## Installation
+## Build & Setup
 
-1. **Download:** On GitHub, click **Code → Download ZIP** and extract the folder (or run `git clone https://github.com/DaveeeDev/OBD2-MCP.git`).
-2. **Adapter driver:**
-   - **Windows:** Install your J2534 adapter's official Windows driver. *(A 32-bit Python runtime is needed for 32-bit J2534 DLLs; Quick Setup installs it automatically via `uv`.)*
-   - **Linux:** See [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, or serial permissions.
+This repository targets power users and developers who build the single `obd-mcp` binary from source and configure it once via wizard or directly in YAML.
 
-### Option 1: Quick Setup (Recommended)
-
-- **Windows:** Double-click `install.bat` inside the extracted folder.
-- **Linux:** Open a terminal in the folder and run `./install.sh`.
-
-The installer sets up everything automatically, detects your adapter/driver, writes `config/server.yaml` with safe read-only defaults, runs a quick desk check, and prints the JSON block to paste into your MCP client config.
-
-### Option 2: Manual Setup (`uvx` or `.venv`)
-
-Open PowerShell (Windows) or a terminal (Linux) inside the `OBD2-MCP` folder, then run one of the following:
-
-#### With `uvx` (Linux & Windows)
+### 1. Clone & Build
 
 ```bash
-uvx --from . obd-mcp-setup --uvx
-uvx --from . obd-bench-check --short
+git clone https://github.com/DaveeeDev/OBD2-MCP.git
+cd OBD2-MCP
+cargo build --release --bin obd-mcp
 ```
 
-#### With `.venv` on Linux
+*(On Linux, see [docs/LINUX_DRIVER_SETUP.md](docs/LINUX_DRIVER_SETUP.md) for `libmongoose_j2534.so`, `mongoose-socketcan`, and serial device permissions. On Windows, install your J2534 adapter driver; for 32-bit PassThru DLLs, build with `rustup target add i686-pc-windows-msvc` and `cargo build --release --target i686-pc-windows-msvc --bin obd-mcp`.)*
+
+### 2. One-Time Configuration
+
+Run the guided wizard to generate `config/server.yaml` and print the JSON snippet for your MCP client:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -e .
-.venv/bin/obd-mcp-setup
-.venv/bin/obd-bench-check --short
+./target/release/obd-mcp setup
 ```
 
-#### With `.venv` on Windows (PowerShell)
+Or copy [config/server.example.yaml](config/server.example.yaml) to `config/server.yaml` and edit it directly:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip install -e .
-.\.venv\Scripts\obd-mcp-setup
-.\.venv\Scripts\obd-bench-check --short
+- `transport.backend`: `j2534_native`, `socketcan` or `j2534_dll_bridge`
+- `vehicle.profile`: path to your active vehicle profile under `profiles/vehicles/` (preset)
+- `safety.allow_clear_dtcs`: `false` by default (can only be toggled locally in YAML, never via MCP)
+
+### 3. Verify Adapter & Profile
+
+```bash
+./target/release/obd-mcp bench-check --short --probe-ecus
 ```
 
-`obd-mcp-setup` lists installed Windows J2534 drivers from the Registry and configures `mode: "win32_stdio"` (a local 32-bit subprocess over stdin/stdout — no Wine and no open TCP ports).
+### 4. Connect to Your MCP Client
 
-#### Connect to Your MCP Client (`.venv`)
-
-Add the server to your MCP client config (VS Code `.vscode/mcp.json`, Claude Desktop, Antigravity, Cursor, etc.):
+Paste the JSON snippet printed by `obd-mcp setup` into your MCP client config (VS Code `.vscode/mcp.json`, Claude Desktop, Antigravity, Cursor, etc.):
 
 ```json
 {
-  "mcpServers": {
+  "servers": {
     "obd2": {
-      "command": "/path/to/OBD2-MCP/.venv/bin/obd-mcp-server",
-      "args": ["--config", "/path/to/OBD2-MCP/config/server.yaml"]
+      "command": "/path/to/OBD2-MCP/target/release/obd-mcp",
+      "args": [
+        "serve",
+        "--config",
+        "/path/to/OBD2-MCP/config/server.yaml"
+      ]
     }
   }
 }
 ```
 
-*(On Windows, use `C:\path\to\OBD2-MCP\.venv\Scripts\obd-mcp-server.exe` and `C:\path\to\OBD2-MCP\config\server.yaml` — escape backslashes as `\\` inside JSON — or use the `uvx` config printed by `obd-mcp-setup`.)*
-
 ## Getting Started
 
-1. **Plug into the car:** Connect the adapter to your car's OBD II port and turn **ignition ON** (or start the engine for live driving data).
-2. **Start a guided session:** Open a new chat in your MCP client and invoke the `start_diagnosis` prompt (or ask: *"Check my OBD connection and vehicle context."*).
-   - If this is your first session, the assistant asks for make, model, model year, engine, and transmission, then saves them in `config/vehicle_context.yaml`.
-   - If no matching vehicle profile exists yet, it offers to scan your car's modules (`discover_ecus`) and save a profile under `profiles/platforms/<make_platform>/` and `profiles/vehicles/<profile>.yaml` (`save_discovered_profile`).
-3. **Run diagnostics:** Once connected, ask naturally in chat, for example:
+1. **Plug into the car:** Connect the adapter to your car's OBD II port and turn **ignition ON** (or start the engine for live data).
+2. **Choose your vehicle profile:** Either set `vehicle.profile` directly in `config/server.yaml` as your default preset, or let the LLM list and switch profiles at runtime (`list_vehicle_profiles` → `switch_vehicle_profile`).
+3. **Start a guided session:** Open a new chat in your MCP client and invoke `start_diagnosis` (or ask: *"Check my OBD connection and vehicle context."*).
+   - If no matching vehicle profile exists yet, the assistant can scan your car's ECUs (`discover_ecus`) and save a new profile under `profiles/platforms/` and `profiles/vehicles/` (`save_discovered_profile`).
+4. **Run diagnostics:** Ask naturally in chat, for example:
    - *"Read all fault codes, freeze frames, and emissions readiness monitors."*
    - *"Show available live signals and read coolant temperature, RPM, and battery voltage."*
    - *"Record RPM, vehicle speed, rail pressure, and EGR error for 30 seconds while I brake from 50 km/h, then inspect the stall window."*
@@ -91,7 +84,7 @@ Add the server to your MCP client config (VS Code `.vscode/mcp.json`, Claude Des
 
 > **Safety note:** Never look at or operate your laptop while driving. Use a passenger or start a timed recording while stationary before driving.
 
-See [PLAN.md](PLAN.md) for current feature status, live-tested functionality, and upcoming milestones. Your local `config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, and `backups/` are gitignored so private vehicle data stays on your machine.
+See [PLAN.md](PLAN.md) for current status and upcoming milestones (Windows tray/wizard `.exe` and extended protocols in Phase 7). Your local `config/server.yaml`, `config/vehicle_context.yaml`, `logs/`, `recordings/`, and `backups/` are gitignored so private vehicle data stays on your machine.
 
 ## License
 

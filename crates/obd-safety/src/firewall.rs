@@ -204,7 +204,16 @@ impl SafetyFirewall {
 
         // Session Control (0x10): Default (0x01) & Extended (0x03) only; Programming (0x02) permanently blocked.
         if sid == UDS_SESSION_CONTROL {
-            if payload.len() < 2 {
+            if payload.len() != 2 {
+                return Err(self.reject(
+                    "uds",
+                    sid,
+                    target,
+                    "invalid_session_payload",
+                    "UDS 0x10 requires exactly 2 bytes (SID + sub-function).",
+                ));
+            }
+            let Some(&raw_sub) = payload.get(1) else {
                 return Err(self.reject(
                     "uds",
                     sid,
@@ -212,8 +221,8 @@ impl SafetyFirewall {
                     "missing_session_subfunction",
                     "UDS 0x10 without a sub-function was blocked.",
                 ));
-            }
-            let sub = payload[1] & 0x7F;
+            };
+            let sub = raw_sub & 0x7F;
             if sub == 0x02 {
                 return Err(self.reject(
                     "uds",
@@ -251,7 +260,7 @@ impl SafetyFirewall {
             UDS_READ_DTC_SERVICE | UDS_READ_DID_SERVICE | UDS_TESTER_PRESENT_SERVICE
         ) {
             if sid == UDS_READ_DTC_SERVICE {
-                if payload.len() < 2 {
+                let Some(&raw_sub) = payload.get(1) else {
                     return Err(self.reject(
                         "uds",
                         sid,
@@ -259,8 +268,8 @@ impl SafetyFirewall {
                         "missing_read_dtc_subfunction",
                         "UDS 0x19 without a sub-function was blocked.",
                     ));
-                }
-                let sub = payload[1] & 0x7F;
+                };
+                let sub = raw_sub & 0x7F;
                 if !UDS_ALLOWED_READ_DTC_SUBS.contains(&sub) {
                     return Err(self.reject(
                         "uds",
@@ -271,14 +280,31 @@ impl SafetyFirewall {
                     ));
                 }
             }
-            if sid == UDS_READ_DID_SERVICE && payload.len() < 3 {
+            if sid == UDS_READ_DID_SERVICE
+                && (payload.len() < 3 || !(payload.len() - 1).is_multiple_of(2))
+            {
                 return Err(self.reject(
                     "uds",
                     sid,
                     target,
                     "invalid_read_did_payload",
-                    "UDS 0x22 requires at least one 2-byte DID.",
+                    "UDS 0x22 requires one or more 2-byte DIDs.",
                 ));
+            }
+            if sid == UDS_TESTER_PRESENT_SERVICE {
+                let valid_tp = payload.len() == 2
+                    && payload
+                        .get(1)
+                        .is_some_and(|&sub| matches!(sub, 0x00 | 0x80));
+                if !valid_tp {
+                    return Err(self.reject(
+                        "uds",
+                        sid,
+                        target,
+                        "invalid_tester_present_payload",
+                        "UDS 0x3E requires exactly 2 bytes with sub-function 0x00 (or 0x80).",
+                    ));
+                }
             }
             let decision = FirewallDecision {
                 allowed: true,
@@ -293,6 +319,15 @@ impl SafetyFirewall {
 
         // Opt-in ClearDiagnosticInformation (0x14)
         if sid == UDS_CLEAR_DTC_SERVICE {
+            if payload.len() != 4 {
+                return Err(self.reject(
+                    "uds",
+                    sid,
+                    target,
+                    "invalid_clear_dtc_payload",
+                    "UDS 0x14 (ClearDiagnosticInformation) requires exactly 4 bytes (SID + 3-byte DTC group).",
+                ));
+            }
             if !self.allow_clear_dtcs {
                 return Err(self.reject(
                     "uds",
@@ -324,7 +359,7 @@ impl SafetyFirewall {
 
         // Tier-1 InputOutputControlByIdentifier (0x2F)
         if sid == UDS_IO_CONTROL_SERVICE {
-            if payload.len() < 4 {
+            let Some(&ctrl_param) = payload.get(3) else {
                 return Err(self.reject(
                     "uds",
                     sid,
@@ -332,8 +367,7 @@ impl SafetyFirewall {
                     "invalid_io_control_payload",
                     "UDS 0x2F requires a 2-byte DID and 1-byte control parameter.",
                 ));
-            }
-            let ctrl_param = payload[3];
+            };
             // 0x00 = ReturnControlToECU is ALWAYS allowed so cleanup/watchdog never gets blocked.
             if ctrl_param == 0x00 {
                 let decision = FirewallDecision {
@@ -379,7 +413,7 @@ impl SafetyFirewall {
 
         // Tier-1 RoutineControl (0x31)
         if sid == UDS_ROUTINE_CONTROL_SERVICE {
-            if payload.len() < 4 {
+            let Some(&raw_sub) = (payload.len() >= 4).then(|| payload.get(1)).flatten() else {
                 return Err(self.reject(
                     "uds",
                     sid,
@@ -387,8 +421,8 @@ impl SafetyFirewall {
                     "invalid_routine_control_payload",
                     "UDS 0x31 requires a 1-byte sub-function and 2-byte Routine ID.",
                 ));
-            }
-            let sub = payload[1] & 0x7F;
+            };
+            let sub = raw_sub & 0x7F;
             // 0x02 = StopRoutine is ALWAYS allowed for cleanup/watchdog.
             if sub == 0x02 {
                 let decision = FirewallDecision {

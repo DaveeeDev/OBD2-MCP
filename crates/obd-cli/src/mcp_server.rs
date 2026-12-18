@@ -1,7 +1,7 @@
 //! Official `rmcp` MCP server exposing the OBD2-MCP diagnostic tools and prompts
 //! over both `stdio` and Streamable HTTP transports.
 
-use std::net::SocketAddr;
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::Router;
@@ -93,6 +93,30 @@ fn to_tool_result(res: ObdResult<Value>) -> CallToolResult {
     }
 }
 
+async fn run_blocking<F>(f: F) -> CallToolResult
+where
+    F: FnOnce() -> ObdResult<Value> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(f).await {
+        Ok(res) => to_tool_result(res),
+        Err(join_err) => to_tool_result(Err(ObdError::Internal(format!(
+            "Diagnostic worker task terminated unexpectedly: {join_err}"
+        )))),
+    }
+}
+
+async fn run_blocking_val<F>(f: F) -> CallToolResult
+where
+    F: FnOnce() -> Value + Send + 'static,
+{
+    match tokio::task::spawn_blocking(f).await {
+        Ok(val) => ok_json(&val),
+        Err(join_err) => to_tool_result(Err(ObdError::Internal(format!(
+            "Diagnostic worker task terminated unexpectedly: {join_err}"
+        )))),
+    }
+}
+
 #[tool_router]
 impl ObdMcpServer {
     // --- Connection & Vehicle Discovery (read-only) ---
@@ -102,11 +126,13 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn get_connection_status(&self) -> CallToolResult {
-        ok_json(&self.service.get_connection_status())
+    async fn get_connection_status(&self) -> CallToolResult {
+        let svc = Arc::clone(&self.service);
+        run_blocking_val(move || svc.get_connection_status()).await
     }
 
     #[tool(
@@ -157,18 +183,23 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn discover_ecus(&self, Parameters(p): Parameters<DiscoverEcusParams>) -> CallToolResult {
-        to_tool_result(self.service.discover_ecus(
-            &p.bus,
-            p.start_id,
-            p.end_id,
-            &p.rx_offsets,
-            p.extended_addressing,
-            p.timeout_ms,
-        ))
+    async fn discover_ecus(&self, Parameters(p): Parameters<DiscoverEcusParams>) -> CallToolResult {
+        let svc = Arc::clone(&self.service);
+        run_blocking(move || {
+            svc.discover_ecus(
+                &p.bus,
+                p.start_id,
+                p.end_id,
+                &p.rx_offsets,
+                p.extended_addressing,
+                p.timeout_ms,
+            )
+        })
+        .await
     }
 
     #[tool(
@@ -176,12 +207,20 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn read_uds_did(&self, Parameters(p): Parameters<ReadUdsDidParams>) -> CallToolResult {
-        let spec = p.scaling.map(crate::mcp_params::ScalingInput::into_spec);
-        to_tool_result(self.service.read_uds_did(&p.ecu_id, p.did, spec.as_ref()))
+    async fn read_uds_did(&self, Parameters(p): Parameters<ReadUdsDidParams>) -> CallToolResult {
+        let spec = match p.scaling {
+            Some(s) => match s.into_spec() {
+                Ok(v) => Some(v),
+                Err(err) => return to_tool_result(Err(err)),
+            },
+            None => None,
+        };
+        let svc = Arc::clone(&self.service);
+        run_blocking(move || svc.read_uds_did(&p.ecu_id, p.did, spec.as_ref())).await
     }
 
     #[tool(
@@ -189,19 +228,17 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn discover_uds_dids(
+    async fn discover_uds_dids(
         &self,
         Parameters(p): Parameters<DiscoverUdsDidsParams>,
     ) -> CallToolResult {
-        to_tool_result(self.service.discover_uds_dids(
-            &p.ecu_id,
-            p.start_did,
-            p.end_did,
-            p.timeout_ms,
-        ))
+        let svc = Arc::clone(&self.service);
+        run_blocking(move || svc.discover_uds_dids(&p.ecu_id, p.start_did, p.end_did, p.timeout_ms))
+            .await
     }
 
     // --- DTCs, Freeze Frame, Snapshots & Readiness (read-only) ---
@@ -211,19 +248,24 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn read_dtcs(&self, Parameters(p): Parameters<ReadDtcsParams>) -> CallToolResult {
-        to_tool_result(self.service.read_dtcs(
-            p.ecu_id.as_deref(),
-            ReadDtcsOptions {
-                include_pending: p.include_pending,
-                include_permanent: p.include_permanent,
-                include_inactive: p.include_inactive,
-                deduplicate: p.deduplicate,
-            },
-        ))
+    async fn read_dtcs(&self, Parameters(p): Parameters<ReadDtcsParams>) -> CallToolResult {
+        let svc = Arc::clone(&self.service);
+        run_blocking(move || {
+            svc.read_dtcs(
+                p.ecu_id.as_deref(),
+                ReadDtcsOptions {
+                    include_pending: p.include_pending,
+                    include_permanent: p.include_permanent,
+                    include_inactive: p.include_inactive,
+                    deduplicate: p.deduplicate,
+                },
+            )
+        })
+        .await
     }
 
     #[tool(
@@ -295,16 +337,19 @@ impl ObdMcpServer {
         annotations(
             read_only_hint = true,
             destructive_hint = false,
+            idempotent_hint = false,
             open_world_hint = false
         )
     )]
-    fn record_signals(&self, Parameters(p): Parameters<RecordSignalsParams>) -> CallToolResult {
-        to_tool_result(self.service.record_signals(
-            &p.ecu_id,
-            &p.signal_ids,
-            p.duration_sec,
-            p.sample_rate_hz,
-        ))
+    async fn record_signals(
+        &self,
+        Parameters(p): Parameters<RecordSignalsParams>,
+    ) -> CallToolResult {
+        let svc = Arc::clone(&self.service);
+        run_blocking(move || {
+            svc.record_signals(&p.ecu_id, &p.signal_ids, p.duration_sec, p.sample_rate_hz)
+        })
+        .await
     }
 
     #[tool(
@@ -390,11 +435,14 @@ impl ObdMcpServer {
         )
     )]
     fn add_ecu_signal(&self, Parameters(p): Parameters<AddEcuSignalParams>) -> CallToolResult {
-        to_tool_result(self.service.add_ecu_signals(
-            &p.ecu_id,
-            vec![p.signal.into_signal_def()],
-            p.overwrite,
-        ))
+        let def = match p.signal.into_signal_def() {
+            Ok(d) => d,
+            Err(err) => return to_tool_result(Err(err)),
+        };
+        to_tool_result(
+            self.service
+                .add_ecu_signals(&p.ecu_id, vec![def], p.overwrite),
+        )
     }
 
     #[tool(
@@ -409,12 +457,15 @@ impl ObdMcpServer {
         &self,
         Parameters(p): Parameters<AddEcuSignalsBatchParams>,
     ) -> CallToolResult {
-        let defs = p
+        let defs: ObdResult<Vec<_>> = p
             .signals
             .into_iter()
             .map(crate::mcp_params::AddSignalInput::into_signal_def)
             .collect();
-        to_tool_result(self.service.add_ecu_signals(&p.ecu_id, defs, p.overwrite))
+        match defs {
+            Ok(list) => to_tool_result(self.service.add_ecu_signals(&p.ecu_id, list, p.overwrite)),
+            Err(err) => to_tool_result(Err(err)),
+        }
     }
 
     #[tool(
@@ -461,7 +512,7 @@ impl ObdMcpServer {
     }
 
     #[tool(
-        description = "Update local vehicle context notes (stored locally under logs/vehicle_context.json).",
+        description = "Update local vehicle context notes (stored locally under logs/vehicle_context.yaml).",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -666,6 +717,28 @@ impl ServerHandler for ObdMcpServer {
     }
 }
 
+async fn wait_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            () = async {
+                if let Some(ref mut s) = sigterm {
+                    s.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
 /// Run the MCP server over `stdio`.
 pub async fn serve_stdio(service: Arc<DiagnosticService>) -> ObdResult<()> {
     let server = ObdMcpServer::new(Arc::clone(&service));
@@ -673,42 +746,66 @@ pub async fn serve_stdio(service: Arc<DiagnosticService>) -> ObdResult<()> {
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|e| ObdError::Internal(format!("Failed to start MCP stdio server: {e}")))?;
-    let _ = running.waiting().await;
+    let cancel_token = running.cancellation_token();
+    tokio::select! {
+        _ = running.waiting() => {}
+        () = wait_shutdown_signal() => {
+            tracing::info!("Shutdown signal received; stopping MCP stdio server.");
+            cancel_token.cancel();
+        }
+    }
     service.shutdown();
     Ok(())
 }
 
 /// Run the MCP server over Streamable HTTP (`http://<host>:<port>/mcp`).
 pub async fn serve_http(service: Arc<DiagnosticService>, host: &str, port: u16) -> ObdResult<()> {
-    let addr: SocketAddr = format!("{host}:{port}").parse().map_err(|e| {
-        ObdError::Configuration(format!("Invalid HTTP bind address '{host}:{port}': {e}"))
-    })?;
+    let is_loopback = host.eq_ignore_ascii_case("localhost")
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    if !is_loopback {
+        tracing::warn!(
+            "Binding Streamable HTTP MCP server to non-loopback host '{host}:{port}' without TLS/auth! \
+             Only do this on a trusted isolated network."
+        );
+    }
+
+    let listener = tokio::net::TcpListener::bind((host, port))
+        .await
+        .map_err(|e| {
+            ObdError::Internal(format!(
+                "Failed to bind HTTP listener on {host}:{port}: {e}"
+            ))
+        })?;
+    let bound_addr = listener
+        .local_addr()
+        .map_or_else(|_| format!("{host}:{port}"), |a| a.to_string());
+
+    let http_cfg = StreamableHttpServerConfig::default();
+    let cancel_token = http_cfg.cancellation_token.clone();
 
     let svc_for_factory = Arc::clone(&service);
     let http_service = StreamableHttpService::new(
         move || Ok(ObdMcpServer::new(Arc::clone(&svc_for_factory))),
         Arc::new(LocalSessionManager::default()),
-        StreamableHttpServerConfig::default(),
+        http_cfg,
     );
 
     let router = Router::new().nest_service("/mcp", http_service);
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .map_err(|e| ObdError::Internal(format!("Failed to bind HTTP listener on {addr}: {e}")))?;
-
-    tracing::info!("OBD2-MCP Streamable HTTP server listening on http://{addr}/mcp");
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("OBD2-MCP Streamable HTTP server listening on http://{bound_addr}/mcp");
+    let serve_res = axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            wait_shutdown_signal().await;
+            tracing::info!("Shutdown signal received; stopping MCP HTTP server.");
+            cancel_token.cancel();
         })
-        .await
-        .map_err(|e| ObdError::Internal(format!("HTTP server error: {e}")))?;
+        .await;
 
     service.shutdown();
-    Ok(())
+    serve_res.map_err(|e| ObdError::Internal(format!("HTTP server error: {e}")))
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use obd_core::build_runtime;

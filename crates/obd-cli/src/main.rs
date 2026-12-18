@@ -4,14 +4,16 @@ mod bench_check;
 mod mcp_params;
 mod mcp_server;
 mod setup;
+mod transport_factory;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use obd_core::build_runtime;
 use obd_types::{TransportBackendName, find_project_root, load_server_config};
 use tracing_subscriber::EnvFilter;
+
+use crate::transport_factory::build_cli_runtime;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -98,10 +100,10 @@ enum Commands {
 #[tokio::main]
 async fn main() -> ExitCode {
     // Log strictly to stderr so stdout remains clean for MCP JSON-RPC frames.
-    tracing_subscriber::fmt()
+    let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::from_default_env())
-        .init();
+        .try_init();
 
     let cli = Cli::parse();
     let result = match cli.command {
@@ -116,7 +118,7 @@ async fn main() -> ExitCode {
                 if let Some(b) = backend {
                     cfg.transport.backend = b.into();
                 }
-                match build_runtime(cfg, &root) {
+                match build_cli_runtime(cfg, &root) {
                     Ok(svc) => match transport {
                         TransportMode::Stdio => mcp_server::serve_stdio(svc).await,
                         TransportMode::Http => mcp_server::serve_http(svc, &host, port).await,

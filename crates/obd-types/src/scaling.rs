@@ -36,15 +36,13 @@ impl SignalValue {
 
 /// Decode raw payload bytes according to a declarative `ScalingSpec`.
 pub fn decode_signal(raw: &[u8], spec: &ScalingSpec) -> Result<SignalValue> {
-    let end = spec.byte_offset + spec.byte_length;
-    if raw.len() < end {
+    let end = spec.byte_offset.saturating_add(spec.byte_length);
+    let Some(chunk) = raw.get(spec.byte_offset..end) else {
         return Err(ObdError::InvalidArgument(format!(
             "Payload too short for decoding: expected at least {end} bytes, got {}.",
             raw.len()
         )));
-    }
-
-    let chunk = &raw[spec.byte_offset..end];
+    };
 
     match spec.kind {
         ScalingKind::RawHex => Ok(SignalValue::Text(hex::encode_upper(chunk))),
@@ -72,7 +70,12 @@ pub fn decode_signal(raw: &[u8], spec: &ScalingSpec) -> Result<SignalValue> {
             let mask = spec.bit_mask.ok_or_else(|| {
                 ObdError::ProfileValidation("bit_mask missing for bitmask scaling".into())
             })?;
-            let extracted = (raw_u & mask) >> spec.bit_shift;
+            let extracted = (raw_u & mask).checked_shr(spec.bit_shift).ok_or_else(|| {
+                ObdError::ProfileValidation(format!(
+                    "scaling.bit_shift {} must be < 64",
+                    spec.bit_shift
+                ))
+            })?;
             if mask.is_power_of_two() {
                 Ok(SignalValue::Bool(extracted != 0))
             } else {
@@ -132,11 +135,16 @@ fn read_signed(chunk: &[u8], endian: Endianness) -> Result<i64> {
 }
 
 fn round_decimals(val: f64, decimals: u32) -> f64 {
-    let factor = 10_f64.powi(decimals.cast_signed());
+    if !val.is_finite() {
+        return val;
+    }
+    let clamped = decimals.min(12);
+    let factor = 10_f64.powi(clamped.cast_signed());
     (val * factor).round() / factor
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

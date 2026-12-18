@@ -149,7 +149,7 @@ impl TransportAdapter for MockVehicleTransport {
             state,
             connected: true,
             adapter_name: "MockVehicleTransport (Offline Simulator)".into(),
-            driver_version: Some("mock-1.1.1".into()),
+            driver_version: Some("mock-2.0.0".into()),
             firmware_version: Some("sim-1.0".into()),
             api_version: Some("J2534-MOCK".into()),
             vbatt_v: vbatt,
@@ -158,14 +158,27 @@ impl TransportAdapter for MockVehicleTransport {
             serial_device: None,
             serial_readable: false,
             available_tty_acm: Vec::new(),
-            capabilities: AdapterCapabilities {
-                supports_hs_can: true,
-                supports_ms_can: true,
-                supports_vbatt: true,
-                active_buses: vec!["hs_can".into(), "ms_can".into()],
-                degraded_reason: None,
-            },
+            capabilities: self.capabilities(),
             notes,
+        }
+    }
+
+    fn capabilities(&self) -> AdapterCapabilities {
+        AdapterCapabilities {
+            supports_hs_can: true,
+            supports_ms_can: true,
+            supports_vbatt: true,
+            supports_pin_switching: true,
+            supports_29bit_can: true,
+            supports_isotp_extended_addr: true,
+            supports_multiframe_isotp: true,
+            supports_raw_can: false,
+            max_payload_bytes: 4095,
+            max_recommended_rps: 50,
+            supports_active_tests: true,
+            supported_buses: vec!["hs_can".into(), "ms_can".into()],
+            active_buses: vec!["hs_can".into(), "ms_can".into()],
+            degraded_reason: None,
         }
     }
 
@@ -194,11 +207,11 @@ impl TransportAdapter for MockVehicleTransport {
         let (rpm, speed) = self.current_rpm_speed(&st);
         let vbatt = st.vbatt_override.unwrap_or(self.default_vbatt);
 
-        let payload = &request.payload;
-        let sid = *payload.first().unwrap_or(&0);
-        let resp_bytes: Vec<u8> = match sid {
+        let payload = request.payload.as_slice();
+        let sid = payload.first().copied().unwrap_or(0);
+        let resp_bytes: Vec<u8> = match payload {
             // OBD II Mode 0x01 (Live PIDs on ECM 0x7E0)
-            0x01 if request.tx_id == 0x7E0 && payload.len() >= 2 => match payload[1] {
+            [0x01, pid, ..] if request.tx_id == 0x7E0 => match *pid {
                 0x00 => vec![0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x11],
                 0x01 => {
                     let count = u8::from(!st.dtcs_cleared);
@@ -234,11 +247,11 @@ impl TransportAdapter for MockVehicleTransport {
                 _ => vec![0x7F, 0x01, 0x12],
             },
             // OBD II Mode 0x02 (Freeze Frame)
-            0x02 if request.tx_id == 0x7E0 && payload.len() >= 3 => {
-                if st.dtcs_cleared || payload[2] != 0 {
+            [0x02, pid, frame_num, ..] if request.tx_id == 0x7E0 => {
+                if st.dtcs_cleared || *frame_num != 0 {
                     vec![0x7F, 0x02, 0x31]
                 } else {
-                    match payload[1] {
+                    match *pid {
                         0x02 => vec![0x42, 0x02, 0x00, 0x06, 0x71], // P0671
                         0x0C => vec![0x42, 0x0C, 0x00, 0x0D, 0x98], // 870 rpm
                         0x0D => vec![0x42, 0x0D, 0x00, 0x00],       // 0 km/h
@@ -249,94 +262,90 @@ impl TransportAdapter for MockVehicleTransport {
                 }
             }
             // OBD II Mode 0x03 / 0x07 / 0x0A
-            0x03 if request.tx_id == 0x7E0 => {
+            [0x03, ..] if request.tx_id == 0x7E0 => {
                 if st.dtcs_cleared {
                     vec![0x43, 0x00]
                 } else {
                     vec![0x43, 0x01, 0x06, 0x71] // P0671
                 }
             }
-            0x07 if request.tx_id == 0x7E0 => {
+            [0x07, ..] if request.tx_id == 0x7E0 => {
                 if st.dtcs_cleared {
                     vec![0x47, 0x00]
                 } else {
                     vec![0x47, 0x01, 0x06, 0x71]
                 }
             }
-            0x0A if request.tx_id == 0x7E0 => vec![0x7F, 0x0A, 0x11],
+            [0x0A, ..] if request.tx_id == 0x7E0 => vec![0x7F, 0x0A, 0x11],
             // OBD II Mode 0x04 Clear
-            0x04 if request.tx_id == 0x7E0 => {
+            [0x04, ..] if request.tx_id == 0x7E0 => {
                 st.dtcs_cleared = true;
                 vec![0x44]
             }
             // OBD II Mode 0x09 VIN
-            0x09 if request.tx_id == 0x7E0 && payload.get(1) == Some(&0x02) => {
+            [0x09, 0x02, ..] if request.tx_id == 0x7E0 => {
                 let mut v = vec![0x49, 0x02, 0x01];
                 v.extend_from_slice(b"SIMVIN00000000001");
                 v
             }
             // UDS 0x3E TesterPresent
-            0x3E => vec![0x7E, 0x00],
+            [0x3E, ..] => vec![0x7E, 0x00],
             // UDS 0x10 DiagnosticSessionControl
-            0x10 if payload.len() >= 2 => {
-                st.active_session = payload[1] & 0x7F;
+            [0x10, sub, ..] => {
+                st.active_session = *sub & 0x7F;
                 vec![0x50, st.active_session, 0x00, 0x32, 0x01, 0xF4]
             }
             // UDS 0x14 ClearDiagnosticInformation
-            0x14 => {
+            [0x14, ..] => {
                 st.dtcs_cleared = true;
                 vec![0x54]
             }
             // UDS 0x19 ReadDTCInformation
-            0x19 if payload.len() >= 2 => match payload[1] {
-                0x02 => {
-                    let mask = payload.get(2).copied().unwrap_or(0xFF);
-                    let mut out = vec![0x59, 0x02, 0xFF];
-                    if !st.dtcs_cleared {
-                        if request.tx_id == 0x7E0 {
-                            for rec in [
-                                [0x01, 0x01, 0x16, 0x65], // P0101-16
-                                [0x04, 0x09, 0x38, 0x25], // P0409-38
-                                [0x06, 0x71, 0x00, 0x2B], // P0671-00
-                            ] {
-                                if (rec[3] & mask) != 0 {
-                                    out.extend_from_slice(&rec);
-                                }
-                            }
-                        } else if request.tx_id == 0x726 {
-                            let rec = [0xC2, 0x52, 0x00, 0x2C]; // U0252-00
+            [0x19, 0x02, rest @ ..] => {
+                let mask = rest.first().copied().unwrap_or(0xFF);
+                let mut out = vec![0x59, 0x02, 0xFF];
+                if !st.dtcs_cleared {
+                    if request.tx_id == 0x7E0 {
+                        for rec in [
+                            [0x01, 0x01, 0x16, 0x65], // P0101-16
+                            [0x04, 0x09, 0x38, 0x25], // P0409-38
+                            [0x06, 0x71, 0x00, 0x2B], // P0671-00
+                        ] {
                             if (rec[3] & mask) != 0 {
                                 out.extend_from_slice(&rec);
                             }
                         }
+                    } else if request.tx_id == 0x726 {
+                        let rec = [0xC2, 0x52, 0x00, 0x2C]; // U0252-00
+                        if (rec[3] & mask) != 0 {
+                            out.extend_from_slice(&rec);
+                        }
                     }
+                }
+                out
+            }
+            [0x19, 0x04, d0, d1, d2, _, ..] => {
+                if request.tx_id == 0x726 && !st.dtcs_cleared {
+                    let mut out = vec![0x59, 0x04, *d0, *d1, *d2, 0x2C];
+                    // Record 0x10, 1 DID (0xDD01 = 4 bytes odometer 408078)
+                    out.extend_from_slice(&[0x10, 0x01, 0xDD, 0x01, 0x00, 0x06, 0x3A, 0x0E]);
                     out
+                } else {
+                    vec![0x7F, 0x19, 0x31]
                 }
-                0x04 if payload.len() >= 6 => {
-                    if request.tx_id == 0x726 && !st.dtcs_cleared {
-                        let mut out = vec![0x59, 0x04, payload[2], payload[3], payload[4], 0x2C];
-                        // Record 0x10, 1 DID (0xDD01 = 4 bytes odometer 408078)
-                        out.extend_from_slice(&[0x10, 0x01, 0xDD, 0x01, 0x00, 0x06, 0x3A, 0x0E]);
-                        out
-                    } else {
-                        vec![0x7F, 0x19, 0x31]
-                    }
+            }
+            [0x19, 0x06, d0, d1, d2, _, ..] => {
+                if st.dtcs_cleared {
+                    vec![0x7F, 0x19, 0x31]
+                } else {
+                    vec![0x59, 0x06, *d0, *d1, *d2, 0x2C, 0x10, 0x80]
                 }
-                0x06 if payload.len() >= 6 => {
-                    if st.dtcs_cleared {
-                        vec![0x7F, 0x19, 0x31]
-                    } else {
-                        vec![
-                            0x59, 0x06, payload[2], payload[3], payload[4], 0x2C, 0x10, 0x80,
-                        ]
-                    }
-                }
-                _ => vec![0x7F, 0x19, 0x12],
-            },
+            }
+            [0x19, ..] => vec![0x7F, 0x19, 0x12],
             // UDS 0x22 ReadDataByIdentifier
-            0x22 if payload.len() >= 3 => {
-                let did = u16::from_be_bytes([payload[1], payload[2]]);
-                let mut out = vec![0x62, payload[1], payload[2]];
+            [0x22, hi, lo, ..] => {
+                let did = u16::from_be_bytes([*hi, *lo]);
+                let mut out = vec![0x62, *hi, *lo];
                 match did {
                     0xF190 => {
                         out.extend_from_slice(b"SIMVIN00000000001");
@@ -366,26 +375,24 @@ impl TransportAdapter for MockVehicleTransport {
                 }
             }
             // UDS 0x2F InputOutputControlByIdentifier
-            0x2F if payload.len() >= 4 => {
-                let did = u16::from_be_bytes([payload[1], payload[2]]);
-                let ctrl = payload[3];
-                if ctrl == 0x00 {
+            [0x2F, hi, lo, ctrl, rest @ ..] => {
+                let did = u16::from_be_bytes([*hi, *lo]);
+                if *ctrl == 0x00 {
                     st.active_io_controls.remove(&did);
-                } else if ctrl == 0x03 {
-                    st.active_io_controls.insert(did, payload[4..].to_vec());
+                } else if *ctrl == 0x03 {
+                    st.active_io_controls.insert(did, rest.to_vec());
                 }
-                vec![0x6F, payload[1], payload[2], ctrl]
+                vec![0x6F, *hi, *lo, *ctrl]
             }
             // UDS 0x31 RoutineControl
-            0x31 if payload.len() >= 4 => {
-                let sub = payload[1];
-                let rid = u16::from_be_bytes([payload[2], payload[3]]);
-                if sub == 0x01 {
+            [0x31, sub, hi, lo, ..] => {
+                let rid = u16::from_be_bytes([*hi, *lo]);
+                if *sub == 0x01 {
                     st.active_routines.insert(rid, true);
-                } else if sub == 0x02 {
+                } else if *sub == 0x02 {
                     st.active_routines.remove(&rid);
                 }
-                vec![0x71, sub, payload[2], payload[3], 0x00]
+                vec![0x71, *sub, *hi, *lo, 0x00]
             }
             _ => vec![0x7F, sid, 0x11],
         };

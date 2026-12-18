@@ -16,6 +16,8 @@ workspace = true
 axum.workspace = true
 clap.workspace = true
 obd-core = { path = "../obd-core" }
+obd-transport-j2534 = { path = "../obd-transport-j2534" }
+obd-transport-socketcan = { path = "../obd-transport-socketcan" }
 obd-types = { path = "../obd-types" }
 rmcp.workspace = true
 schemars.workspace = true

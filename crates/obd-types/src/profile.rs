@@ -178,10 +178,33 @@ impl ScalingSpec {
                 self.decimals
             )));
         }
-        if self.kind == ScalingKind::Bitmask && self.bit_mask.is_none() {
+        if !self.scale.is_finite() || !self.offset.is_finite() {
             return Err(ObdError::ProfileValidation(
-                "bit_mask is required when scaling.kind == 'bitmask'".into(),
+                "scaling.scale and scaling.offset must be finite numbers".into(),
             ));
+        }
+        if matches!(
+            self.kind,
+            ScalingKind::Linear
+                | ScalingKind::SignedLinear
+                | ScalingKind::Bitmask
+                | ScalingKind::Enum
+        ) && self.byte_length > 8
+        {
+            return Err(ObdError::ProfileValidation(format!(
+                "scaling.byte_length {} exceeds 8 bytes for numeric scaling",
+                self.byte_length
+            )));
+        }
+        if self.kind == ScalingKind::Bitmask {
+            match self.bit_mask {
+                None | Some(0) => {
+                    return Err(ObdError::ProfileValidation(
+                        "non-zero bit_mask is required when scaling.kind == 'bitmask'".into(),
+                    ));
+                }
+                Some(_) => {}
+            }
         }
         if self.kind == ScalingKind::Enum
             && self.enum_values.as_ref().is_none_or(BTreeMap::is_empty)

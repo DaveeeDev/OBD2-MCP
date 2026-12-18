@@ -46,13 +46,13 @@ pub struct UdsExtendedDataParsed {
 }
 
 pub fn parse_dtc_snapshot_header(body: &[u8]) -> Option<UdsSnapshotHeader> {
-    if body.len() < 2 {
+    let [record_number, did_count, rest @ ..] = body else {
         return None;
-    }
+    };
     Some(UdsSnapshotHeader {
-        record_number: body[0],
-        did_count: body[1],
-        payload_after_header: body[2..].to_vec(),
+        record_number: *record_number,
+        did_count: *did_count,
+        payload_after_header: rest.to_vec(),
     })
 }
 
@@ -89,7 +89,11 @@ impl UdsClient {
     ) -> Result<(Vec<u8>, f64)> {
         self.firewall
             .inspect_uds(&payload, &addr.ecu_id, clear_authorized, tier1_authorized)?;
-        let expected_sid = payload[0];
+        let Some(&expected_sid) = payload.first() else {
+            return Err(ObdError::InvalidArgument(
+                "Empty UDS request payload.".into(),
+            ));
+        };
         let req = IsoTpRequest {
             bus: addr.bus.clone(),
             tx_id: addr.tx_id,
@@ -118,7 +122,13 @@ impl UdsClient {
     pub fn read_did(&self, addr: &EcuAddress, did: u16, timeout_ms: u32) -> Result<UdsDidResponse> {
         let [hi, lo] = did.to_be_bytes();
         let (raw, latency_ms) = self.send(addr, vec![0x22, hi, lo], timeout_ms, false, false)?;
-        if raw.len() < 3 || u16::from_be_bytes([raw[1], raw[2]]) != did {
+        let [_, resp_hi, resp_lo, data @ ..] = raw.as_slice() else {
+            return Err(ObdError::InvalidArgument(format!(
+                "Unexpected UDS 0x22 response for DID 0x{did:04X}: {}",
+                hex::encode_upper(&raw)
+            )));
+        };
+        if u16::from_be_bytes([*resp_hi, *resp_lo]) != did {
             return Err(ObdError::InvalidArgument(format!(
                 "Unexpected UDS 0x22 response for DID 0x{did:04X}: {}",
                 hex::encode_upper(&raw)
@@ -126,7 +136,7 @@ impl UdsClient {
         }
         Ok(UdsDidResponse {
             did,
-            data: raw[3..].to_vec(),
+            data: data.to_vec(),
             latency_ms,
             raw_hex: hex::encode_upper(&raw),
         })
@@ -138,18 +148,18 @@ impl UdsClient {
         status_mask: u8,
     ) -> Result<Vec<RawUdsDtcRecord>> {
         let (raw, _) = self.send(addr, vec![0x19, 0x02, status_mask], 2000, false, false)?;
-        if raw.len() < 3 {
+        let Some(entries) = raw.get(3..) else {
             return Ok(Vec::new());
-        }
+        };
         let mut records = Vec::new();
-        for chunk in raw[3..].as_chunks::<4>().0 {
-            if let Some(code) = decode_dtc_2bytes(chunk[0], chunk[1]) {
+        for &[b0, b1, ftb, status] in entries.as_chunks::<4>().0 {
+            if let Some(code) = decode_dtc_2bytes(b0, b1) {
                 records.push(RawUdsDtcRecord {
                     code,
-                    failure_type_byte: chunk[2],
-                    status_byte: chunk[3],
-                    status_flags: decode_uds_dtc_status(chunk[3]),
-                    raw_hex: hex::encode_upper(chunk),
+                    failure_type_byte: ftb,
+                    status_byte: status,
+                    status_flags: decode_uds_dtc_status(status),
+                    raw_hex: hex::encode_upper([b0, b1, ftb, status]),
                 });
             }
         }
@@ -162,20 +172,10 @@ impl UdsClient {
         dtc_bytes: [u8; 3],
         record_number: u8,
     ) -> Result<(Vec<u8>, String)> {
-        let payload = vec![
-            0x19,
-            0x04,
-            dtc_bytes[0],
-            dtc_bytes[1],
-            dtc_bytes[2],
-            record_number,
-        ];
+        let [d0, d1, d2] = dtc_bytes;
+        let payload = vec![0x19, 0x04, d0, d1, d2, record_number];
         let (raw, _) = self.send(addr, payload, 2000, false, false)?;
-        let body = if raw.len() > 6 {
-            raw[6..].to_vec()
-        } else {
-            Vec::new()
-        };
+        let body = raw.get(6..).unwrap_or(&[]).to_vec();
         Ok((body, hex::encode_upper(&raw)))
     }
 
@@ -185,20 +185,10 @@ impl UdsClient {
         dtc_bytes: [u8; 3],
         record_number: u8,
     ) -> Result<(Vec<u8>, String)> {
-        let payload = vec![
-            0x19,
-            0x06,
-            dtc_bytes[0],
-            dtc_bytes[1],
-            dtc_bytes[2],
-            record_number,
-        ];
+        let [d0, d1, d2] = dtc_bytes;
+        let payload = vec![0x19, 0x06, d0, d1, d2, record_number];
         let (raw, _) = self.send(addr, payload, 2000, false, false)?;
-        let body = if raw.len() > 6 {
-            raw[6..].to_vec()
-        } else {
-            Vec::new()
-        };
+        let body = raw.get(6..).unwrap_or(&[]).to_vec();
         Ok((body, hex::encode_upper(&raw)))
     }
 
@@ -240,8 +230,8 @@ impl UdsClient {
         group_of_dtc: u32,
         clear_authorized: bool,
     ) -> Result<String> {
-        let bytes = group_of_dtc.to_be_bytes();
-        let payload = vec![0x14, bytes[1], bytes[2], bytes[3]];
+        let [_, b1, b2, b3] = group_of_dtc.to_be_bytes();
+        let payload = vec![0x14, b1, b2, b3];
         let (raw, _) = self.send(addr, payload, 2000, clear_authorized, false)?;
         Ok(hex::encode_upper(&raw))
     }

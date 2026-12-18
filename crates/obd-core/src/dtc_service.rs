@@ -158,15 +158,16 @@ pub fn read_freeze_frame(
     let addr = EcuAddress::from(ecu);
 
     let trigger_dtc = match obd2.read_freeze_frame_pid(&addr, 0x02, frame_number) {
-        Ok(resp) if resp.data.len() >= 2 => {
-            decode_dtc_2bytes(resp.data[0], resp.data[1]).map(|code| {
+        Ok(resp) => match resp.data.as_slice() {
+            [b0, b1, ..] => decode_dtc_2bytes(*b0, *b1).map(|code| {
                 json!({
                     "code": code,
                     "description": lookup_dtc_description(&code, &profile.dtc_descriptions),
                 })
-            })
-        }
-        _ => None,
+            }),
+            _ => None,
+        },
+        Err(_) => None,
     };
 
     let mut values = Map::new();
@@ -293,15 +294,17 @@ fn decode_snapshot_dids(
     let mut out = Vec::new();
     let mut cursor = 0usize;
     for _ in 0..did_count {
-        if cursor + 2 > payload.len() {
+        let Some([hi, lo]) = payload.get(cursor..cursor.saturating_add(2)) else {
             break;
-        }
-        let did = u16::from_be_bytes([payload[cursor], payload[cursor + 1]]);
-        cursor += 2;
+        };
+        let did = u16::from_be_bytes([*hi, *lo]);
+        cursor = cursor.saturating_add(2);
         if let Some(sig) = did_map.get(&did) {
-            let need = sig.scaling.byte_offset + sig.scaling.byte_length;
-            if cursor + need <= payload.len() {
-                let slice = &payload[cursor..cursor + need];
+            let need = sig
+                .scaling
+                .byte_offset
+                .saturating_add(sig.scaling.byte_length);
+            if let Some(slice) = payload.get(cursor..cursor.saturating_add(need)) {
                 let decoded = decode_signal(slice, &sig.scaling).ok();
                 out.push(json!({
                     "did": format!("0x{did:04X}"),
@@ -311,12 +314,12 @@ fn decode_snapshot_dids(
                     "unit": sig.unit,
                     "raw_hex": hex::encode_upper(slice),
                 }));
-                cursor += need;
+                cursor = cursor.saturating_add(need);
                 continue;
             }
         }
         // Unknown DID length — emit remaining tail cleanly and stop scanning
-        let rest = &payload[cursor..];
+        let rest = payload.get(cursor..).unwrap_or(&[]);
         out.push(json!({
             "did": format!("0x{did:04X}"),
             "signal_id": Value::Null,
@@ -343,13 +346,13 @@ pub fn read_obd_readiness(
     }
     let addr = EcuAddress::from(ecu);
     let resp = obd2.read_pid(&addr, 0x01, 1000)?;
-    if resp.data.len() < 4 {
+    let [a, b, c, d, ..] = resp.data.as_slice() else {
         return Err(ObdError::InvalidArgument(format!(
             "PID 0x01 response too short: {}",
             resp.raw_hex
         )));
-    }
-    let [a, b, c, d] = [resp.data[0], resp.data[1], resp.data[2], resp.data[3]];
+    };
+    let (a, b, c, d) = (*a, *b, *c, *d);
     let mil_on = (a & 0x80) != 0;
     let dtc_count = a & 0x7F;
     let ignition_bit_raw = (b >> 3) & 1;
@@ -506,11 +509,37 @@ pub fn clear_dtcs(
             deduplicate: false,
         },
     )?;
+    // Refuse to clear if every single target ECU failed pre-clear backup readout
+    if let Some(ecu_results) = pre_clear_snapshot.get("ecus").and_then(Value::as_array)
+        && !ecu_results.is_empty()
+        && ecu_results.iter().all(|e| {
+            e.get("error").is_some_and(|v| !v.is_null())
+                && e.get("dtcs")
+                    .and_then(Value::as_array)
+                    .is_none_or(Vec::is_empty)
+        })
+    {
+        return Err(ObdError::NoVehicleResponse(
+            "Pre-clear DTC backup could not read any target ECU; aborting clear_dtcs for safety."
+                .into(),
+        ));
+    }
+
     let _ = fs::create_dir_all(backups_dir);
+    let safe_profile_id: String = profile
+        .id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let backup_path = backups_dir.join(format!(
-        "dtc_backup_{}_{}.json",
-        profile.id,
-        Utc::now().format("%Y%m%d_%H%M%S")
+        "dtc_backup_{safe_profile_id}_{}.json",
+        Utc::now().format("%Y%m%d_%H%M%S_%3f")
     ));
     let backup_text = serde_json::to_string_pretty(&pre_clear_snapshot)
         .map_err(|e| ObdError::Internal(format!("Failed to serialize DTC backup: {e}")))?;

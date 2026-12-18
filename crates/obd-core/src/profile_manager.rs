@@ -243,9 +243,9 @@ pub fn upsert_ecu_signals(
 
     for sig in &mut new_signals {
         sig.normalize_and_validate()?;
-        if let Some(pos) = ecu_doc.signals.iter().position(|s| s.id == sig.id) {
+        if let Some(existing) = ecu_doc.signals.iter_mut().find(|s| s.id == sig.id) {
             if overwrite {
-                ecu_doc.signals[pos] = sig.clone();
+                *existing = sig.clone();
                 updated.push(sig.id.clone());
             } else {
                 skipped.push(sig.id.clone());
@@ -352,7 +352,7 @@ pub fn add_platform_dtcs(
 
     for (code, desc) in dtcs {
         let norm = code.trim().to_ascii_uppercase();
-        if norm.len() != 5 || !matches!(norm.as_bytes()[0], b'P' | b'C' | b'B' | b'U') {
+        if norm.len() != 5 || !matches!(norm.as_bytes().first(), Some(b'P' | b'C' | b'B' | b'U')) {
             return Err(ObdError::InvalidArgument(format!(
                 "Invalid DTC code '{code}' (expected 5-character SAE J2012 code like 'P0671')."
             )));
@@ -401,8 +401,28 @@ pub fn add_platform_dtcs(
 }
 
 fn reject_base_profile_edit(project_root: &Path, target: &Path) -> Result<()> {
-    let base_dir = project_root.join("profiles").join("base");
-    if let (Ok(canon_base), Ok(canon_target)) = (base_dir.canonicalize(), target.canonicalize())
+    let profiles_dir = project_root.join("profiles");
+    let base_dir = profiles_dir.join("base");
+    let canon_profiles = profiles_dir
+        .canonicalize()
+        .map_err(|e| ObdError::SafetyBlocked {
+            message: format!("Unable to resolve profiles directory: {e}"),
+            reason: "profiles_dir_unresolvable".into(),
+        })?;
+    let canon_target = target.canonicalize().map_err(|e| ObdError::SafetyBlocked {
+        message: format!(
+            "Unable to resolve target profile path '{}': {e}",
+            target.display()
+        ),
+        reason: "target_profile_unresolvable".into(),
+    })?;
+    if !canon_target.starts_with(&canon_profiles) {
+        return Err(ObdError::SafetyBlocked {
+            message: "Refusing to edit a file outside `profiles/`.".into(),
+            reason: "profile_path_outside_profiles_dir".into(),
+        });
+    }
+    if let Ok(canon_base) = base_dir.canonicalize()
         && canon_target.starts_with(&canon_base)
     {
         return Err(ObdError::SafetyBlocked {
@@ -433,7 +453,14 @@ fn write_yaml_atomic<T: serde::Serialize>(path: &Path, value: &T) -> Result<()> 
         fs::create_dir_all(parent)
             .map_err(|e| ObdError::Internal(format!("Failed to create directory: {e}")))?;
     }
-    let tmp = path.with_extension("yaml.tmp");
+    let tmp_name = format!(
+        "{}.{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("profile.yaml"),
+        uuid::Uuid::new_v4().simple()
+    );
+    let tmp = path.with_file_name(tmp_name);
     fs::write(&tmp, serialized)
         .map_err(|e| ObdError::Internal(format!("Failed to write temp YAML: {e}")))?;
     fs::rename(&tmp, path)

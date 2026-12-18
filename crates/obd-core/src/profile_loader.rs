@@ -39,19 +39,47 @@ fn find_profiles_root(vehicle_path: &Path) -> PathBuf {
         .to_path_buf()
 }
 
-fn resolve_profile_ref(ref_str: &str, profiles_root: &Path, relative_to: &Path) -> PathBuf {
+fn resolve_profile_ref(ref_str: &str, profiles_root: &Path, relative_to: &Path) -> Result<PathBuf> {
     let p = Path::new(ref_str);
-    if p.is_absolute() {
-        return p.to_path_buf();
+    if p.is_absolute()
+        || p.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(ObdError::ProfileValidation(format!(
+            "Profile reference '{ref_str}' must be a relative path without '..'."
+        )));
     }
     let under_profiles = profiles_root.join(p);
-    if under_profiles.is_file() {
-        return under_profiles;
+    let candidate = if under_profiles.is_file() {
+        under_profiles
+    } else {
+        relative_to
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(p)
+    };
+    if let (Ok(canon_root), Ok(canon_cand)) =
+        (profiles_root.canonicalize(), candidate.canonicalize())
+        && !canon_cand.starts_with(&canon_root)
+    {
+        return Err(ObdError::ProfileValidation(format!(
+            "Profile reference '{ref_str}' escapes profiles directory."
+        )));
     }
-    relative_to
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(p)
+    Ok(candidate)
+}
+
+fn validate_profile_slug(id: &str, kind: &str) -> Result<()> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        return Err(ObdError::ProfileValidation(format!(
+            "{kind} id '{id}' must match ^[a-z0-9_]+$."
+        )));
+    }
+    Ok(())
 }
 
 /// Load and strictly validate a vehicle YAML profile along with its base, platform, and ECU files.
@@ -62,6 +90,7 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
     let profiles_root = find_profiles_root(&v_path);
 
     let vehicle: VehicleFile = load_yaml_model(&v_path)?;
+    validate_profile_slug(&vehicle.id, "Vehicle")?;
     if vehicle.ecus.is_empty() {
         return Err(ObdError::ProfileValidation(format!(
             "Vehicle profile {} must define at least one ECU",
@@ -69,14 +98,15 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
         )));
     }
 
-    let base_path = resolve_profile_ref(&vehicle.base_obd2, &profiles_root, &v_path);
+    let base_path = resolve_profile_ref(&vehicle.base_obd2, &profiles_root, &v_path)?;
     let mut base_signals_file: BaseSignalsFile = load_yaml_model(&base_path)?;
     for sig in &mut base_signals_file.signals {
         sig.normalize_and_validate()?;
     }
 
-    let platform_path = resolve_profile_ref(&vehicle.platform, &profiles_root, &v_path);
+    let platform_path = resolve_profile_ref(&vehicle.platform, &profiles_root, &v_path)?;
     let platform: PlatformFile = load_yaml_model(&platform_path)?;
+    validate_profile_slug(&platform.id, "Platform")?;
     if platform.buses.is_empty() {
         return Err(ObdError::ProfileValidation(format!(
             "Platform {} must define at least one bus",
@@ -100,7 +130,7 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
     let mut ecu_source_paths: BTreeMap<String, String> = BTreeMap::new();
 
     for ecu_ref in &vehicle.ecus {
-        let ecu_path = resolve_profile_ref(ecu_ref, &profiles_root, &v_path);
+        let ecu_path = resolve_profile_ref(ecu_ref, &profiles_root, &v_path)?;
         let mut ecu: EcuDefinition = load_yaml_model(&ecu_path)?;
         ecu.normalize_and_validate()?;
 
@@ -127,8 +157,9 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
                 merged.insert(base_sig.id.clone(), base_sig.clone());
             }
         }
+        let mut seen_ecu_signals = std::collections::HashSet::new();
         for ecu_sig in ecu.signals {
-            if merged.contains_key(&ecu_sig.id) && !ecu.inherit_obd2_base {
+            if !seen_ecu_signals.insert(ecu_sig.id.clone()) {
                 return Err(ObdError::ProfileValidation(format!(
                     "Duplicate signal ID '{}' in ECU '{}'",
                     ecu_sig.id, ecu.id
@@ -159,7 +190,7 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
         .collect();
 
     for dtc_ref in &vehicle.dtc_overrides {
-        let dtc_path = resolve_profile_ref(dtc_ref, &profiles_root, &v_path);
+        let dtc_path = resolve_profile_ref(dtc_ref, &profiles_root, &v_path)?;
         let dtc_file: DtcOverridesFile = load_yaml_model(&dtc_path)?;
         for (code, desc) in dtc_file.dtcs {
             dtc_descriptions.insert(code.to_ascii_uppercase(), desc);
@@ -189,6 +220,7 @@ pub fn load_vehicle_profile(vehicle_path: &Path) -> Result<VehicleProfile> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

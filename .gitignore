@@ -1,21 +1,8 @@
 # Rust
 /target/
 
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-dist/
-build/
-.mypy_cache/
-.pytest_cache/
-.ruff_cache/
-
-# Local AI / agent instructions & internal QA simulator (not published to GitHub)
+# Local AI / agent instructions (not published to GitHub)
 .ai/
-src/obd_mcp/transport/mock.py
 
 # Environment & secrets
 .env

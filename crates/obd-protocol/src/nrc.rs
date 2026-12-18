@@ -82,14 +82,12 @@ pub fn decode_nrc(nrc: u8) -> NrcInfo {
 /// Inspect a UDS/OBD response payload and return `ObdError::UdsNegativeResponse` on `0x7F`
 /// or an unexpected positive response service ID.
 pub fn check_negative_response(ecu_id: &str, expected_sid: u8, payload: &[u8]) -> Result<()> {
-    if payload.len() >= 3 && payload[0] == 0x7F {
-        let rejected_sid = payload[1];
-        let nrc = payload[2];
-        let info = decode_nrc(nrc);
+    if let [0x7F, rejected_sid, nrc, ..] = payload {
+        let info = decode_nrc(*nrc);
         return Err(ObdError::UdsNegativeResponse {
             ecu_id: ecu_id.to_string(),
-            service_id: rejected_sid,
-            nrc,
+            service_id: *rejected_sid,
+            nrc: *nrc,
             nrc_name: info.name,
             explanation: info.explanation,
             raw_hex: hex::encode_upper(payload),

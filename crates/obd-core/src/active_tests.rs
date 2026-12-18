@@ -6,7 +6,7 @@
 //!   even if the LLM client disconnects or forgets to call `stop_diagnostic_action`.
 //! - Idempotent `stop_session` and `emergency_stop_all` cleanup.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,10 +49,27 @@ struct SessionEntry {
     cancel: Arc<(Mutex<bool>, Condvar)>,
 }
 
+/// RAII guard reserving an ECU slot during Tier-1 activation to prevent TOCTOU races.
+pub struct EcuSlotGuard {
+    reserved_ecus: Arc<Mutex<HashSet<String>>>,
+    ecu_id: String,
+}
+
+impl Drop for EcuSlotGuard {
+    fn drop(&mut self) {
+        let mut set = self
+            .reserved_ecus
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        set.remove(&self.ecu_id);
+    }
+}
+
 /// Thread-safe registry of live Tier-1 actuator / routine sessions with watchdog threads.
 #[derive(Clone)]
 pub struct ActiveTestRegistry {
     sessions: Arc<Mutex<HashMap<String, SessionEntry>>>,
+    reserved_ecus: Arc<Mutex<HashSet<String>>>,
     uds: UdsClient,
     audit: Arc<AuditLogger>,
 }
@@ -61,9 +78,32 @@ impl ActiveTestRegistry {
     pub fn new(uds: UdsClient, audit: Arc<AuditLogger>) -> Self {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            reserved_ecus: Arc::new(Mutex::new(HashSet::new())),
             uds,
             audit,
         }
+    }
+
+    /// Atomically reserve an ECU slot before sending any Tier-1 activation UDS frames.
+    pub fn reserve_ecu(&self, ecu_id: &str) -> Result<EcuSlotGuard> {
+        let sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut reserved = self
+            .reserved_ecus
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sessions.values().any(|s| s.ecu_id == ecu_id) || reserved.contains(ecu_id) {
+            return Err(ObdError::Conflict(format!(
+                "ECU '{ecu_id}' already has an active or starting diagnostic session. Stop it before starting another."
+            )));
+        }
+        reserved.insert(ecu_id.to_string());
+        Ok(EcuSlotGuard {
+            reserved_ecus: Arc::clone(&self.reserved_ecus),
+            ecu_id: ecu_id.to_string(),
+        })
     }
 
     pub fn has_active_session_for_ecu(&self, ecu_id: &str) -> bool {
@@ -122,7 +162,9 @@ impl ActiveTestRegistry {
             )));
         }
 
-        let session_id = format!("act_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let uuid_hex = Uuid::new_v4().simple().to_string();
+        let short_id = uuid_hex.get(..12).unwrap_or(&uuid_hex);
+        let session_id = format!("act_{short_id}");
         let cancel = Arc::new((Mutex::new(false), Condvar::new()));
         let entry = SessionEntry {
             session_id: session_id.clone(),
@@ -142,28 +184,41 @@ impl ActiveTestRegistry {
         map.insert(session_id.clone(), entry);
         drop(map);
 
-        // Spawn server-side watchdog thread that auto-stops after `max_duration_sec`.
+        // Spawn server-side watchdog thread with a fixed deadline (immune to spurious wakeups).
         let registry = self.clone();
-        let watchdog_sid = session_id;
-        thread::spawn(move || {
-            let (lock, cvar) = &*cancel;
-            let mut cancelled = lock
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let timeout = Duration::from_secs(max_duration_sec);
-            while !*cancelled {
-                let (guard, wait_res) = cvar
-                    .wait_timeout(cancelled, timeout)
+        let watchdog_sid = session_id.clone();
+        if let Err(err) = thread::Builder::new()
+            .name(format!("obd-wd-{watchdog_sid}"))
+            .spawn(move || {
+                let (lock, cvar) = &*cancel;
+                let mut cancelled = lock
+                    .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                cancelled = guard;
-                if wait_res.timed_out() {
-                    break;
+                let deadline = Instant::now() + Duration::from_secs(max_duration_sec);
+                while !*cancelled {
+                    let rem = deadline.saturating_duration_since(Instant::now());
+                    if rem.is_zero() {
+                        break;
+                    }
+                    let (guard, wait_res) = cvar
+                        .wait_timeout(cancelled, rem)
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    cancelled = guard;
+                    if wait_res.timed_out() {
+                        break;
+                    }
                 }
-            }
-            if !*cancelled {
-                let _ = registry.stop_session_internal(&watchdog_sid, "watchdog_timeout");
-            }
-        });
+                if !*cancelled {
+                    let _ = registry.stop_session_internal(&watchdog_sid, "watchdog_timeout");
+                }
+            })
+        {
+            // Never leave an unguarded active session if the OS cannot spawn the watchdog thread.
+            let _ = self.stop_session_internal(&session_id, "watchdog_spawn_failed");
+            return Err(ObdError::Internal(format!(
+                "Failed to spawn safety watchdog thread (active test aborted): {err}"
+            )));
+        }
 
         Ok(summary)
     }
@@ -265,12 +320,22 @@ impl ActiveTestRegistry {
             }
         }
 
+        let all_cleanup_ok = cleanup_steps
+            .iter()
+            .all(|s| s.get("ok").and_then(Value::as_bool).unwrap_or(false));
+        let status_label = if all_cleanup_ok {
+            "stopped"
+        } else {
+            "cleanup_failed"
+        };
+
         self.audit.log(
             "diagnostic_action_stopped",
             json!({
                 "session_id": entry.session_id,
                 "ecu_id": entry.ecu_id,
                 "action_id": entry.action_id,
+                "status": status_label,
                 "reason": reason,
                 "cleanup_steps": cleanup_steps,
             }),
@@ -280,7 +345,7 @@ impl ActiveTestRegistry {
             "session_id": entry.session_id,
             "ecu_id": entry.ecu_id,
             "action_id": entry.action_id,
-            "status": "stopped",
+            "status": status_label,
             "reason": reason,
             "cleanup_steps": cleanup_steps,
         })
@@ -288,6 +353,7 @@ impl ActiveTestRegistry {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::mock_transport::MockVehicleTransport;

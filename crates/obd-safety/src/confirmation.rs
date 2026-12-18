@@ -32,10 +32,12 @@ pub struct ConfirmationGate {
     tokens: Mutex<HashMap<String, PendingToken>>,
 }
 
+const MAX_PENDING_TOKENS: usize = 256;
+
 impl ConfirmationGate {
     pub fn new(ttl_sec: u64) -> Self {
         Self {
-            ttl: Duration::from_secs(ttl_sec.max(10)),
+            ttl: Duration::from_secs(ttl_sec.clamp(10, 3600)),
             tokens: Mutex::new(HashMap::new()),
         }
     }
@@ -48,12 +50,24 @@ impl ConfirmationGate {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         guard.retain(|_, v| v.expires_at > now);
+        while guard.len() >= MAX_PENDING_TOKENS {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, v)| v.expires_at)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            } else {
+                break;
+            }
+        }
+        let expires_at = now.checked_add(self.ttl).unwrap_or(now);
         guard.insert(
             token_str.clone(),
             PendingToken {
                 action_type: action_type.to_string(),
                 scope: scope.to_string(),
-                expires_at: now + self.ttl,
+                expires_at,
                 metadata,
             },
         );
@@ -99,6 +113,7 @@ impl ConfirmationGate {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use serde_json::json;

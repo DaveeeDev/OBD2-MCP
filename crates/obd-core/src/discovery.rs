@@ -62,33 +62,43 @@ pub fn read_ecu_info(
                 .iter()
                 .find(|(d, _)| *d == did)
                 .map_or("Custom Identification DID", |(_, name)| *name);
-            if let Ok(resp) = uds.read_did(&addr, did, 800) {
-                id_dids.push(json!({
-                    "did": format!("0x{did:04X}"),
-                    "label": label,
-                    "ascii": bytes_to_clean_ascii(&resp.data),
-                    "raw_hex": hex::encode_upper(&resp.data),
-                    "byte_length": resp.data.len(),
-                }));
+            match uds.read_did(&addr, did, 800) {
+                Ok(resp) => {
+                    id_dids.push(json!({
+                        "did": format!("0x{did:04X}"),
+                        "label": label,
+                        "ascii": bytes_to_clean_ascii(&resp.data),
+                        "raw_hex": hex::encode_upper(&resp.data),
+                        "byte_length": resp.data.len(),
+                    }));
+                }
+                Err(err @ ObdError::AdapterDisconnected(_)) => return Err(err),
+                Err(_) => {}
             }
         }
     }
 
     let obd2_vin = if ecu.supports_obd2 {
-        obd2.read_vin(&addr).ok().flatten()
+        match obd2.read_vin(&addr) {
+            Ok(v) => v,
+            Err(err @ ObdError::AdapterDisconnected(_)) => return Err(err),
+            Err(_) => None,
+        }
     } else {
         None
     };
 
     let supported_pids: Vec<String> = if ecu.supports_obd2 {
-        obd2.read_supported_pids(&addr)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| format!("0x{p:02X}"))
-            .collect()
+        match obd2.read_supported_pids(&addr) {
+            Ok(pids) => pids.into_iter().map(|p| format!("0x{p:02X}")).collect(),
+            Err(err @ ObdError::AdapterDisconnected(_)) => return Err(err),
+            Err(_) => Vec::new(),
+        }
     } else {
         Vec::new()
     };
+
+    let reachable = !id_dids.is_empty() || obd2_vin.is_some() || !supported_pids.is_empty();
 
     Ok(json!({
         "ecu_id": ecu.id,
@@ -96,6 +106,7 @@ pub fn read_ecu_info(
         "bus": ecu.bus,
         "tx_id": format!("0x{:03X}", ecu.tx_id),
         "rx_id": format!("0x{:03X}", ecu.rx_id),
+        "reachable": reachable,
         "obd2_vin": obd2_vin,
         "supported_obd2_pids": supported_pids,
         "identification_dids": id_dids,
@@ -373,19 +384,19 @@ fn preview_bytes(data: &[u8]) -> Value {
     {
         map.insert("ascii".into(), json!(ascii));
     }
-    match data.len() {
-        1 => {
-            map.insert("u8".into(), json!(data[0]));
-            map.insert("i8".into(), json!(i8::from_be_bytes([data[0]])));
+    match data {
+        [b0] => {
+            map.insert("u8".into(), json!(*b0));
+            map.insert("i8".into(), json!(i8::from_be_bytes([*b0])));
         }
-        2 => {
-            let arr = [data[0], data[1]];
+        [b0, b1] => {
+            let arr = [*b0, *b1];
             map.insert("u16_be".into(), json!(u16::from_be_bytes(arr)));
             map.insert("i16_be".into(), json!(i16::from_be_bytes(arr)));
             map.insert("u16_le".into(), json!(u16::from_le_bytes(arr)));
         }
-        4 => {
-            let arr = [data[0], data[1], data[2], data[3]];
+        [b0, b1, b2, b3] => {
+            let arr = [*b0, *b1, *b2, *b3];
             map.insert("u32_be".into(), json!(u32::from_be_bytes(arr)));
             map.insert("i32_be".into(), json!(i32::from_be_bytes(arr)));
         }

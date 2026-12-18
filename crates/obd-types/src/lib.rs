@@ -23,5 +23,5 @@ pub use profile::{
 pub use scaling::{SignalValue, decode_signal};
 pub use transport::{
     AdapterCapabilities, AdapterStatus, ConnectionState, IsoTpRequest, IsoTpResponse, RawCanFrame,
-    TransportAdapter,
+    SwappableTransport, TransportAdapter,
 };

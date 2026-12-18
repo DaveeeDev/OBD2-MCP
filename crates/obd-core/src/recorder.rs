@@ -58,7 +58,8 @@ impl TokenBucket {
                 return;
             }
             let wait_sec = ((1.0 - self.tokens) / self.rate_per_sec).clamp(0.002, 0.25);
-            thread::sleep(Duration::from_secs_f64(wait_sec));
+            let dur = Duration::try_from_secs_f64(wait_sec).unwrap_or(Duration::from_millis(10));
+            thread::sleep(dur);
         }
     }
 }
@@ -295,16 +296,16 @@ impl SignalRecorder {
         );
         let addr = EcuAddress::from(ecu);
 
-        let _guard = self
-            .record_lock
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _guard = self.record_lock.try_lock().map_err(|_| {
+            ObdError::Conflict(
+                "Another signal recording is already in progress. Wait for it to finish before starting a new one."
+                    .into(),
+            )
+        })?;
 
-        let recording_id = format!(
-            "rec_{}_{}",
-            Utc::now().format("%Y%m%d_%H%M%S"),
-            &Uuid::new_v4().simple().to_string()[..8]
-        );
+        let uuid_hex = Uuid::new_v4().simple().to_string();
+        let short_id = uuid_hex.get(..8).unwrap_or(&uuid_hex);
+        let recording_id = format!("rec_{}_{short_id}", Utc::now().format("%Y%m%d_%H%M%S"));
         let _ = fs::create_dir_all(&self.recordings_dir);
         let csv_path = self.recordings_dir.join(format!("{recording_id}.csv"));
         let meta_path = self
@@ -328,7 +329,8 @@ impl SignalRecorder {
 
         let mut bucket = TokenBucket::new(plan.bus_max_req_per_sec);
         let started = Instant::now();
-        let target_duration = Duration::from_secs_f64(plan.effective_duration_sec);
+        let target_duration = Duration::try_from_secs_f64(plan.effective_duration_sec)
+            .unwrap_or(Duration::from_secs(1));
         let mut period_sec = 1.0 / plan.effective_hz.max(0.2);
 
         let mut sample_count: usize = 0;
@@ -384,13 +386,16 @@ impl SignalRecorder {
 
             if slow_or_busy {
                 throttle_events += 1;
-                period_sec = (period_sec * 1.25).min(2.0);
+                let max_period = period_sec.clamp(2.0, 10.0);
+                period_sec = (period_sec * 1.25).min(max_period);
             }
 
             let elapsed_cycle = cycle_start.elapsed().as_secs_f64();
             if elapsed_cycle < period_sec {
                 let remaining = target_duration.saturating_sub(started.elapsed());
-                let sleep_dur = Duration::from_secs_f64(period_sec - elapsed_cycle).min(remaining);
+                let sleep_dur = Duration::try_from_secs_f64(period_sec - elapsed_cycle)
+                    .unwrap_or(Duration::ZERO)
+                    .min(remaining);
                 if !sleep_dur.is_zero() {
                     thread::sleep(sleep_dur);
                 }
@@ -506,7 +511,7 @@ impl SignalRecorder {
                 Ok(l) if !l.trim().is_empty() => l,
                 _ => continue,
             };
-            let cols: Vec<&str> = line.split(',').collect();
+            let cols = parse_csv_line(&line);
             let t_rel: f64 = cols.first().and_then(|v| v.parse().ok()).unwrap_or(0.0);
             if start_sec.is_some_and(|s| t_rel < s) {
                 continue;
@@ -517,7 +522,7 @@ impl SignalRecorder {
             let mut obj = serde_json::Map::new();
             for &idx in &requested_cols {
                 if let (Some(name), Some(raw)) = (headers.get(idx), cols.get(idx)) {
-                    let trimmed = raw.trim().trim_matches('"');
+                    let trimmed = raw.trim();
                     let val = if trimmed.is_empty() {
                         Value::Null
                     } else if let Ok(f) = trimmed.parse::<f64>() {
@@ -543,7 +548,10 @@ impl SignalRecorder {
                         clippy::cast_sign_loss
                     )]
                     let idx = ((i as f64) * step).floor() as usize;
-                    Value::Object(filtered_rows[idx.min(total_matching - 1)].clone())
+                    filtered_rows
+                        .get(idx.min(total_matching.saturating_sub(1)))
+                        .cloned()
+                        .map_or(Value::Null, Value::Object)
                 })
                 .collect()
         } else {
@@ -582,6 +590,35 @@ fn validate_recording_id(id: &str) -> Result<()> {
     Ok(())
 }
 
+fn parse_csv_line(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    let _ = chars.next();
+                    current.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                current.push(ch);
+            }
+        } else if ch == '"' {
+            in_quotes = true;
+        } else if ch == ',' {
+            fields.push(std::mem::take(&mut current));
+        } else {
+            current.push(ch);
+        }
+    }
+    fields.push(current);
+    fields
+}
+
 fn csv_escape(s: &str) -> String {
     if s.contains(',') || s.contains('"') || s.contains('\n') {
         format!("\"{}\"", s.replace('"', "\"\""))
@@ -591,6 +628,7 @@ fn csv_escape(s: &str) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::mock_transport::MockVehicleTransport;

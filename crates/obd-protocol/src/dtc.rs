@@ -41,13 +41,17 @@ pub fn decode_dtc_2bytes(b1: u8, b2: u8) -> Option<String> {
 /// Encode a 5-character DTC (`P0101`) + Failure Type Byte into 3 UDS DTC bytes.
 pub fn encode_dtc_3bytes(code: &str, ftb: u8) -> Result<[u8; 3]> {
     let clean = code.trim().to_ascii_uppercase();
-    let bytes = clean.as_bytes();
-    if bytes.len() != 5 {
+    let Some((&first_byte, rest_bytes)) = clean.as_bytes().split_first() else {
+        return Err(ObdError::InvalidArgument(format!(
+            "Invalid DTC code '{code}' (expected 5 characters like 'P0101' or 'U0252')."
+        )));
+    };
+    if rest_bytes.len() != 4 {
         return Err(ObdError::InvalidArgument(format!(
             "Invalid DTC code '{code}' (expected 5 characters like 'P0101' or 'U0252')."
         )));
     }
-    let prefix_bits: u8 = match bytes[0] {
+    let prefix_bits: u8 = match first_byte {
         b'P' => 0,
         b'C' => 1,
         b'B' => 2,
@@ -58,7 +62,15 @@ pub fn encode_dtc_3bytes(code: &str, ftb: u8) -> Result<[u8; 3]> {
             )));
         }
     };
-    let hex_part = u16::from_str_radix(&clean[1..], 16).map_err(|_| {
+    if !rest_bytes.iter().all(u8::is_ascii_hexdigit) {
+        return Err(ObdError::InvalidArgument(format!(
+            "Invalid hex digits in DTC code '{code}'."
+        )));
+    }
+    let rest_str = std::str::from_utf8(rest_bytes).map_err(|_| {
+        ObdError::InvalidArgument(format!("Invalid ASCII digits in DTC code '{code}'."))
+    })?;
+    let hex_part = u16::from_str_radix(rest_str, 16).map_err(|_| {
         ObdError::InvalidArgument(format!("Invalid hex digits in DTC code '{code}'."))
     })?;
     let d1 = ((hex_part >> 12) & 0x0F) as u8;
@@ -106,6 +118,7 @@ pub fn lookup_dtc_description(code: &str, overrides: &BTreeMap<String, String>) 
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

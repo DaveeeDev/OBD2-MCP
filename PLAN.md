@@ -69,21 +69,10 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 
 ---
 
-## Phase 4 — Upstream Driver & Community Profiles (Planned)
+## Phase 4 — Upstream Driver & MS-CAN Verification (Awaiting Upstream Merge)
 
-- [ ] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`CAN_PS`/`ISO15765_PS` + `J1962_PINS` + `mongoose-socketcan --pins`) for native Linux MS-CAN support (implemented & tested on `DaveeeDev/Mongoose-USB-2-OBDII-Linux-Driver` `feat/ms-can-pin-switching`)
+- [x] Upstream PR to `dgcarr/Mongoose-USB-2-OBDII-Linux-Driver` adding J2534-2 pin switching (`CAN_PS`/`ISO15765_PS` + `J1962_PINS` + `mongoose-socketcan --pins`) for native Linux MS-CAN support *(opened, awaiting merge — implemented & tested on `DaveeeDev/Mongoose-USB-2-OBDII-Linux-Driver` `feat/ms-can-pin-switching`)*
 - [x] Verify MS-CAN modules once native or bridged MS-CAN is active (verified on 2007 Volvo V70 P3 across all 9 MS-CAN ECUs via `j2534_native`, `j2534_dll_bridge` `win32_stdio`, and `dim`/`ccm` via `socketcan` `mongoose-socketcan --pins 3,11`)
-- [ ] Optional OBDb importer (pending maintainer contact / license confirmation) to fetch & convert verified vehicle signals into `profiles/`
-- [ ] Add community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
-
----
-
-## Phase 5 — Broader Adapter & Protocol Coverage (Planned)
-
-- [ ] `elm327` / STN11xx / STN21xx transport backend (USB serial, Bluetooth, Wi-Fi TCP) with capability probing and graceful fallback on basic ELM clones
-- [ ] ISO 15765-2 extended addressing (`N_TA` byte) for gateway-routed ECUs (e.g. BMW F30 / F31 behind FEM / ZGW)
-- [ ] DoIP (ISO 13400 / ENET) transport backend for Ethernet-connected vehicles
-- [ ] Raw-CAN OEM protocol support (e.g. Volvo P2 29-bit D2 protocol) gated behind dedicated read-only `SafetyFirewall` rules
 
 ---
 
@@ -92,12 +81,30 @@ Live hardware checks performed using `j2534_native` (`libmongoose_j2534.so`, Mon
 Developed on a dedicated branch (`feat/rust-port`) while keeping the Python `main` branch stable until live-vehicle verification passes:
 
 - [x] **Stage 1 (Offline Core):** Cargo workspace (`obd-types`, `obd-safety`, `obd-protocol`, `obd-core`), `serde` YAML profile/config parity, ported `SafetyFirewall` + negative security tests, DTC/FTB/scaling decoders, and `MockVehicleTransport`
-- [x] **Stage 2 (Server, Recorder & CLI):** `rmcp` 3.15 (`tokio` + `axum`) MCP server (`stdio` & Streamable HTTP) matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, single `obd-mcp` binary (`serve`, `bench-check`, `setup`), end-to-end integration test suites, and architecture/data-flow documentation (`docs/DATA_FLOW.md`)
-- [ ] **Stage 3 (Hardware Transports & Cutover):** Native Linux J2534 (`libloading`) + `socketcan`, native Windows 32-bit/bridged J2534 (`winreg` `PassThruSupport.04.04` without 32-bit Python), ELM327/STN, and DoIP; verify on live vehicle before switching `main` and installers
+- [x] **Stage 2 (Server, Recorder & CLI):** `rmcp` 3.15 (`tokio` + `axum`) MCP server (`stdio` & Streamable HTTP) matching existing tool schemas and `ToolAnnotations`, `SignalRecorder` + `ActiveTestRegistry` watchdog, single `obd-mcp` binary (`serve`, `bench-check`, `setup`), and end-to-end integration test suites
+- [ ] **Stage 3 (Hardware Transports & Cutover):**
+  - [x] Rich `AdapterCapabilities` capability map & thread-safe `SwappableTransport` hot-swap seam (`obd-types`, `obd-core`)
+  - [x] `obd-transport-socketcan` crate (Linux `AF_CAN` raw sockets, software ISO-TP SF/MF/FC, 29-bit CAN, ISO-TP `N_TA`/`N_SA` extended addressing, UDS NRC `0x78` pending, raw CAN)
+  - [x] `obd-transport-j2534` crate (native `.so`/`.dll` via `libloading`, MS-CAN J2534-2 pin switching 3/11, Linux USB sysfs & Windows Registry `PassThruSupport.04.04` probing, plus `win32_stdio`/`wine_stdio`/`tcp` DLL bridge compatibility)
+  - [x] Wired all hardware backends into `obd-mcp` CLI (`serve`, `bench-check`, `setup`)
+  - [ ] Live-vehicle verification on Linux (`j2534_native` + `socketcan`) and Windows (`j2534_native` 32-bit / `j2534_dll_bridge`), then cut over `main` and installers (DoIP follows in Phase 7; ELM327/STN in Lookout)
 
 ---
 
-## Phase 7 — Desktop & Mobile UI (Planned — Post-Rust)
+## Phase 7 — Desktop UI & Extended Protocols (Planned — Post-Rust)
 
 - [ ] **Windows Setup Wizard & Tray App (`.exe`):** Lightweight native Rust GUI (`egui`/`eframe` + `tray-icon` or `tauri`) for server start/stop, adapter & `VBatt` status, driver/profile selection, `allow_clear_dtcs` toggle, one-click MCP config copy, and a visible Emergency Stop button *(Linux remains CLI-only via `obd-mcp setup` + `install.sh`)*
+- [ ] ISO 15765-2 extended addressing (`N_TA` byte) for gateway-routed ECUs (e.g. BMW F30 / F31 behind FEM / ZGW)
+- [ ] DoIP (ISO 13400 / ENET) transport backend for Ethernet-connected vehicles
+- [ ] Raw-CAN OEM protocol support (e.g. Volvo P2 29-bit D2 protocol) gated behind dedicated read-only `SafetyFirewall` rules
+
+---
+
+## Lookout / Future Ideas (Unscheduled)
+
+Non-binding ideas parked outside the active roadmap:
+
+- [ ] Optional OBDb importer (pending maintainer contact / license confirmation) to fetch & convert verified vehicle signals into `profiles/`
+- [ ] Community-contributed vehicle and platform profiles under `profiles/platforms/` and `profiles/vehicles/`
+- [ ] `elm327` / STN11xx / STN21xx transport backend (USB serial, Bluetooth, Wi-Fi TCP) with capability probing and graceful fallback on basic ELM clones
 - [ ] **Android App:** Native Kotlin UI backed by the shared Rust core via `uniffi` for on-device BLE/Wi-Fi/USB-OTG diagnostics *(with optional future iOS SwiftUI target via `uniffi` + BLE/ENET-Wi-Fi)*

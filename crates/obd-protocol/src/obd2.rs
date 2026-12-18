@@ -40,7 +40,11 @@ impl Obd2Client {
     ) -> Result<(Vec<u8>, f64)> {
         self.firewall
             .inspect_obd2(&payload, &addr.ecu_id, clear_authorized)?;
-        let expected_mode = payload[0];
+        let Some(&expected_mode) = payload.first() else {
+            return Err(ObdError::InvalidArgument(
+                "Empty OBD II request payload.".into(),
+            ));
+        };
         let req = IsoTpRequest {
             bus: addr.bus.clone(),
             tx_id: addr.tx_id,
@@ -58,7 +62,13 @@ impl Obd2Client {
 
     pub fn read_pid(&self, addr: &EcuAddress, pid: u8, timeout_ms: u32) -> Result<ObdPidResponse> {
         let (raw, latency_ms) = self.send(addr, vec![0x01, pid], timeout_ms, false)?;
-        if raw.len() < 2 || raw[1] != pid {
+        let [_, resp_pid, data @ ..] = raw.as_slice() else {
+            return Err(ObdError::InvalidArgument(format!(
+                "Unexpected OBD II Mode 0x01 response for PID 0x{pid:02X}: {}",
+                hex::encode_upper(&raw)
+            )));
+        };
+        if *resp_pid != pid {
             return Err(ObdError::InvalidArgument(format!(
                 "Unexpected OBD II Mode 0x01 response for PID 0x{pid:02X}: {}",
                 hex::encode_upper(&raw)
@@ -66,7 +76,7 @@ impl Obd2Client {
         }
         Ok(ObdPidResponse {
             pid,
-            data: raw[2..].to_vec(),
+            data: data.to_vec(),
             latency_ms,
             raw_hex: hex::encode_upper(&raw),
         })
@@ -78,10 +88,10 @@ impl Obd2Client {
             let Ok(resp) = self.read_pid(addr, base, 1000) else {
                 break;
             };
-            if resp.data.len() < 4 {
+            let [b0, b1, b2, b3, ..] = resp.data.as_slice() else {
                 break;
-            }
-            let mask = u32::from_be_bytes([resp.data[0], resp.data[1], resp.data[2], resp.data[3]]);
+            };
+            let mask = u32::from_be_bytes([*b0, *b1, *b2, *b3]);
             for bit in 0..32u8 {
                 if (mask & (1u32 << (31 - bit))) != 0 {
                     supported.push(base + bit + 1);
@@ -97,12 +107,10 @@ impl Obd2Client {
     pub fn read_dtcs_by_mode(&self, addr: &EcuAddress, mode: u8) -> Result<(Vec<String>, String)> {
         let (raw, _) = self.send(addr, vec![mode], 1500, false)?;
         let raw_hex = hex::encode_upper(&raw);
-        let body = if raw.len() > 2 && raw.len() % 2 == 0 {
-            &raw[2..]
-        } else if raw.len() > 1 {
-            &raw[1..]
+        let body = if raw.len() > 2 && raw.len().is_multiple_of(2) {
+            raw.get(2..).unwrap_or(&[])
         } else {
-            &[]
+            raw.get(1..).unwrap_or(&[])
         };
         let mut codes = Vec::new();
         for &[b1, b2] in body.as_chunks::<2>().0 {
@@ -120,7 +128,13 @@ impl Obd2Client {
         frame_number: u8,
     ) -> Result<ObdPidResponse> {
         let (raw, latency_ms) = self.send(addr, vec![0x02, pid, frame_number], 1000, false)?;
-        if raw.len() < 3 || raw[1] != pid {
+        let [_, resp_pid, _, data @ ..] = raw.as_slice() else {
+            return Err(ObdError::InvalidArgument(format!(
+                "Unexpected OBD II Mode 0x02 response for PID 0x{pid:02X}: {}",
+                hex::encode_upper(&raw)
+            )));
+        };
+        if *resp_pid != pid {
             return Err(ObdError::InvalidArgument(format!(
                 "Unexpected OBD II Mode 0x02 response for PID 0x{pid:02X}: {}",
                 hex::encode_upper(&raw)
@@ -128,7 +142,7 @@ impl Obd2Client {
         }
         Ok(ObdPidResponse {
             pid,
-            data: raw[3..].to_vec(),
+            data: data.to_vec(),
             latency_ms,
             raw_hex: hex::encode_upper(&raw),
         })
@@ -140,9 +154,9 @@ impl Obd2Client {
             return Ok(None);
         }
         let body = if raw.len() >= 20 {
-            &raw[3..]
+            raw.get(3..).unwrap_or(&[])
         } else {
-            &raw[2..]
+            raw.get(2..).unwrap_or(&[])
         };
         let vin: String = body
             .iter()
